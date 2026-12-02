@@ -1,0 +1,34 @@
+@model DashboardModel
+@{
+    ViewData["Title"] = "Головна";
+    var s = Model.Stats;
+    string Pct(long part, long total) => total == 0 ? "—" : (100.0 * part / total).ToString("0.0") + " %";
+}
+<div class="page-head">
+    <div>
+        <h1>Розклад занять і педагогічне навантаження</h1>
+        <p class="subtitle">@(s?.SemesterLabel ?? "Семестр не визначено")</p>
+    </div>
+</div>
+
+@if (s is not null)
+{
+    <div class="cards">
+        <div class="card"><div class="value">@s.Groups</div><div class="label">груп навчається</div></div>
+        <div class="card"><div class="value">@s.ActiveTeachers</div><div class="label">викладачів працює</div></div>
+        <div class="card"><div class="value">@s.Classrooms</div><div class="label">аудиторій</div></div>
+        <div class="card"><div class="value">@s.Slots.ToString("N0")</div><div class="label">слотів у розкладі семестру</div></div>
+        <div class="card"><div class="value">@Pct(s.LessonsConducted + s.LessonsReplaced, s.LessonsTotal)</div><div class="label">занять семестру вже проведено</div></div>
+        <div class="card"><div class="value">@s.LessonsReplaced.ToString("N0")</div><div class="label">замін · @s.LessonsCancelled.ToString("N0") скасовано</div></div>
+        <div class="card"><div class="value">@s.TeachersOverNorm</div><div class="label">викладачів понад норму ставки</div></div>
+        <div class="card"><div class="value">@s.UnassignedItems</div><div class="label">рядків плану без повного розподілу</div></div>
+    </div>
+}
+
+<h2>Розділи</h2>
+<div class="links">
+    <a asp-controller="Timetable" asp-action="Index">Розклад<span>Сітка групи, викладача чи аудиторії; постановка занять із перевіркою конфліктів у БД</span></a>
+    <a asp-controller="Workload" asp-action="Index">Навантаження<span>Розподіл годин навчального плану між викладачами</span></a>
+    <a asp-controller="Workload" asp-action="Teachers">Норми викладачів<span>Річне навантаження: норма ставки, розподілено, у розкладі, проведено</span></a>
+    <a asp-controller="Analysis" asp-action="Index">Аналіз запитів<span>Плани EXPLAIN (ANALYZE, BUFFERS) до і після оптимізації</span></a>
+</div>

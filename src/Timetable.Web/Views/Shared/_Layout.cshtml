@@ -1,0 +1,49 @@
+@{
+    var controller = ViewContext.RouteData.Values["controller"]?.ToString();
+    var action = ViewContext.RouteData.Values["action"]?.ToString();
+    var signedIn = User.Identity?.IsAuthenticated == true;
+    string Active(string c, string? a = null) =>
+        string.Equals(controller, c, StringComparison.OrdinalIgnoreCase)
+        && (a is null || string.Equals(action, a, StringComparison.OrdinalIgnoreCase)) ? "active" : "";
+}
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@ViewData["Title"] · Розклад коледжу</title>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body>
+<header class="topbar">
+    <div class="topbar-inner">
+        <a class="brand" asp-controller="Home" asp-action="Index">Розклад коледжу</a>
+        @if (signedIn)
+        {
+            <nav class="nav">
+                <a asp-controller="Timetable" asp-action="Index" class="@Active("Timetable")">Розклад</a>
+                <a asp-controller="Workload" asp-action="Index" class="@Active("Workload", "Index")">Навантаження</a>
+                <a asp-controller="Workload" asp-action="Teachers" class="@Active("Workload", "Teachers")">Норми викладачів</a>
+                <a asp-controller="Teachers" asp-action="Index" class="@Active("Teachers")">Викладачі</a>
+                <a asp-controller="Groups" asp-action="Index" class="@Active("Groups")">Групи</a>
+                <a asp-controller="Classrooms" asp-action="Index" class="@Active("Classrooms")">Аудиторії</a>
+                <a asp-controller="Disciplines" asp-action="Index" class="@Active("Disciplines")">Дисципліни</a>
+                <a asp-controller="Analysis" asp-action="Index" class="@Active("Analysis")">Аналіз запитів</a>
+            </nav>
+            <div class="user">
+                <span>@User.DisplayName() · @User.AppRole().ToDisplayName()</span>
+                <form asp-controller="Account" asp-action="Logout" method="post">
+                    <button type="submit" class="btn-link">Вийти</button>
+                </form>
+            </div>
+        }
+    </div>
+</header>
+<main>
+    <partial name="_Flash" />
+    @RenderBody()
+</main>
+<script src="~/js/site.js" asp-append-version="true"></script>
+@await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

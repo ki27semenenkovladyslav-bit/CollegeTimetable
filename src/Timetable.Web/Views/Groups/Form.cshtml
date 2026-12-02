@@ -1,0 +1,45 @@
+@model GroupForm
+@{
+    var isNew = Model.Id is null;
+    ViewData["Title"] = isNew ? "Нова група" : $"Група {Model.Code}";
+}
+<div class="page-head">
+    <div>
+        <h1>@ViewData["Title"]</h1>
+        <p class="subtitle">
+            Групу й обидві підгрупи збережено в одній транзакції. Правило «0 або 2 підгрупи, сума студентів = студентам групи»
+            перевіряє <strong>відкладений</strong> тригер-обмеження під час COMMIT (TT050).
+        </p>
+    </div>
+</div>
+<partial name="_FormErrors" />
+<form asp-action="@(isNew ? "Create" : "Edit")" asp-route-id="@Model.Id" method="post" class="form">
+    <input type="hidden" asp-for="Code" />
+    <div class="form-grid">
+        <div class="full">
+            <label asp-for="SpecialtyId"></label>
+            <select asp-for="SpecialtyId">
+                <option value="">— оберіть —</option>
+                @foreach (var s in Model.Specialties) { <option value="@s.Id">@s.Name</option> }
+            </select>
+            <span asp-validation-for="SpecialtyId" class="field-error"></span>
+        </div>
+        <div><label asp-for="AdmissionYear"></label><input asp-for="AdmissionYear" type="number" /></div>
+        <div><label asp-for="GroupNo"></label><input asp-for="GroupNo" type="number" /></div>
+        <div><label asp-for="StudyYears"></label><input asp-for="StudyYears" type="number" /></div>
+        <div><label asp-for="StudentsCount"></label><input asp-for="StudentsCount" type="number" /></div>
+        <div><label asp-for="Subgroup1"></label><input asp-for="Subgroup1" type="number" /></div>
+        <div><label asp-for="Subgroup2"></label><input asp-for="Subgroup2" type="number" /><div class="hint">Залиште обидва поля порожніми, якщо група не ділиться.</div></div>
+        <div class="full">
+            <label asp-for="CuratorTeacherId"></label>
+            <select asp-for="CuratorTeacherId">
+                <option value="">не призначено</option>
+                @foreach (var t in Model.Teachers) { <option value="@t.Id">@t.Name</option> }
+            </select>
+        </div>
+    </div>
+    <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Зберегти</button>
+        <a class="btn" asp-action="Index">Скасувати</a>
+    </div>
+</form>

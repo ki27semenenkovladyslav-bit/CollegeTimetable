@@ -1,0 +1,32 @@
+@model ClassroomForm
+@{
+    var isNew = Model.Id is null;
+    ViewData["Title"] = isNew ? "Нова аудиторія" : "Редагування аудиторії";
+}
+<div class="page-head">
+    <div>
+        <h1>@ViewData["Title"]</h1>
+        <p class="subtitle">Зменшити місткість чи змінити тип аудиторії, зайнятої в поточному розкладі, не дасть тригер <code>trg_classroom_check</code> (TT051).</p>
+    </div>
+</div>
+<partial name="_FormErrors" />
+<form asp-action="@(isNew ? "Create" : "Edit")" asp-route-id="@Model.Id" method="post" class="form">
+    <div class="form-grid">
+        <div><label asp-for="Building"></label><input asp-for="Building" type="number" /><span asp-validation-for="Building" class="field-error"></span></div>
+        <div><label asp-for="RoomNo"></label><input asp-for="RoomNo" placeholder="204 або 12а" /><span asp-validation-for="RoomNo" class="field-error"></span></div>
+        <div>
+            <label asp-for="RoomTypeId"></label>
+            <select asp-for="RoomTypeId">
+                <option value="">— оберіть —</option>
+                @foreach (var t in Model.RoomTypes) { <option value="@t.Id">@t.Name</option> }
+            </select>
+            <span asp-validation-for="RoomTypeId" class="field-error"></span>
+        </div>
+        <div><label asp-for="Capacity"></label><input asp-for="Capacity" type="number" /></div>
+        <div class="full"><label asp-for="Title"></label><input asp-for="Title" /></div>
+    </div>
+    <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Зберегти</button>
+        <a class="btn" asp-action="Index">Скасувати</a>
+    </div>
+</form>

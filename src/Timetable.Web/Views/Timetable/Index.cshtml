@@ -1,0 +1,147 @@
+@model TimetablePageModel
+@{
+    ViewData["Title"] = "Розклад";
+    string ModeLabel(GridMode m) => m switch { GridMode.Teacher => "Викладач", GridMode.Classroom => "Аудиторія", _ => "Група" };
+}
+<div class="page-head">
+    <div>
+        <h1>Розклад</h1>
+        <p class="subtitle">Конфлікти викладача, групи (з підгрупами) й аудиторії відхиляють обмеження <code>EXCLUDE</code> у БД (SQLSTATE 23P01).</p>
+    </div>
+    @if (Model.CanEdit)
+    {
+        <form asp-action="Generate" method="post" class="inline">
+            <input type="hidden" name="semester" value="@Model.SemesterId" />
+            <input type="hidden" name="mode" value="@Model.Mode" />
+            <input type="hidden" name="id" value="@Model.EntityId" />
+            <button type="submit" class="btn">Згенерувати журнал занять</button>
+        </form>
+    }
+</div>
+
+<form method="get" class="toolbar">
+    <div>
+        <label for="semester">Семестр</label>
+        <select id="semester" name="semester" onchange="this.form.submit()">
+            @foreach (var s in Model.Semesters) { <option value="@s.Id" selected="@(s.Id == Model.SemesterId)">@s.Label</option> }
+        </select>
+    </div>
+    <div>
+        <label for="mode">Розклад для</label>
+        <select id="mode" name="mode" onchange="this.form.id.value='';this.form.submit()">
+            @foreach (var m in Enum.GetValues<GridMode>()) { <option value="@m" selected="@(m == Model.Mode)">@ModeLabel(m)</option> }
+        </select>
+    </div>
+    <div>
+        <label for="id">@ModeLabel(Model.Mode)</label>
+        <select id="id" name="id" onchange="this.form.submit()">
+            @foreach (var e in Model.Entities) { <option value="@e.Id" selected="@(e.Id == Model.EntityId)">@e.Name</option> }
+        </select>
+    </div>
+</form>
+
+@if (Model.Conflict is { } c)
+{
+    <div class="panel panel-error">
+        <h3>БД відхилила заняття: @c.Candidate</h3>
+        <p>@c.Message <span class="code">@c.Code</span></p>
+        @if (c.Conflicts.Count > 0)
+        {
+            <table>
+                <thead><tr><th>Причина</th><th>Група</th><th>Дисципліна</th><th>Викладач</th><th>Аудиторія</th><th>Тижні</th></tr></thead>
+                <tbody>
+                @foreach (var x in c.Conflicts)
+                {
+                    <tr>
+                        <td>@string.Join(", ", x.Reasons)</td>
+                        <td>@x.GroupCode@(x.SubgroupNo is null ? "" : $" пг{x.SubgroupNo}")</td>
+                        <td>@x.Discipline · @x.LessonType</td>
+                        <td>@x.Teacher</td>
+                        <td>@x.Classroom</td>
+                        <td>@x.WeekKind</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+            <p class="hint">Конфліктні слоти підсвічено в сітці (якщо вони належать цій групі).</p>
+        }
+    </div>
+}
+
+<div class="table-wrap">
+<table class="grid">
+    <thead>
+    <tr>
+        <th class="pair">Пара</th>
+        @foreach (var d in Model.Days) { <th>@TimetablePageModel.DayNames[d]</th> }
+    </tr>
+    </thead>
+    <tbody>
+    @foreach (var p in Model.Pairs)
+    {
+        <tr>
+            <td class="pair"><strong>@p.PairNo</strong><br />@p.StartsAt.ToString("HH:mm")–@p.EndsAt.ToString("HH:mm")</td>
+            @foreach (var d in Model.Days)
+            {
+                <td>
+                    @foreach (var s in Model.At(d, p.PairNo))
+                    {
+                        <div class="lesson @s.LessonTypeCode @(Model.IsConflict(s.SlotId) ? "is-conflict" : "")" title="@s.Discipline · @s.LessonType">
+                            @if (s.WeekKind != "щотижня") { <span class="tag">@s.WeekKind</span> }
+                            @if (s.SubgroupNo is not null) { <span class="tag">пг@(s.SubgroupNo)</span> }
+                            <div class="title">@s.DisciplineShort</div>
+                            <div class="meta">
+                                @(Model.Mode == GridMode.Teacher ? s.GroupCode : s.Teacher) ·
+                                @(Model.Mode == GridMode.Classroom ? s.GroupCode : s.Classroom)
+                            </div>
+                            @if (Model.CanEdit)
+                            {
+                                <form asp-action="DeleteSlot" method="post" data-confirm="Прибрати заняття з розкладу? Заплановані заняття журналу буде видалено; історію проведених — ні.">
+                                    <input type="hidden" name="semester" value="@Model.SemesterId" />
+                                    <input type="hidden" name="mode" value="@Model.Mode" />
+                                    <input type="hidden" name="id" value="@Model.EntityId" />
+                                    <input type="hidden" name="slotId" value="@s.SlotId" />
+                                    <button type="submit" class="btn-link small">прибрати</button>
+                                </form>
+                            }
+                        </div>
+                    }
+                </td>
+            }
+        </tr>
+    }
+    </tbody>
+</table>
+</div>
+<div class="legend"><span><i style="background:var(--accent)"></i>лекція</span><span><i style="background:var(--ok)"></i>практичне</span><span><i style="background:var(--warn)"></i>лабораторна</span></div>
+
+@if (Model.CanEdit && Model.Mode == GridMode.Group && Model.EntityId is not null)
+{
+    <h2>Поставити заняття</h2>
+    @if (Model.OpenWorkload.Count == 0)
+    {
+        <p class="muted">Усе аудиторне навантаження групи вже стоїть у розкладі.</p>
+    }
+    else
+    {
+        <form asp-action="AddSlot" method="post" class="assign-form" id="slot-form" data-rooms-url="@Url.Action("Rooms")">
+            <input type="hidden" name="semester" value="@Model.SemesterId" />
+            <input type="hidden" name="group" value="@Model.EntityId" />
+            <select name="workloadId" required>
+                @foreach (var w in Model.OpenWorkload) { <option value="@w.WorkloadId">@w.Label</option> }
+            </select>
+            <select name="day">
+                @foreach (var d in Enumerable.Range(1, 6)) { <option value="@d">@TimetablePageModel.DayNames[d]</option> }
+            </select>
+            <select name="pair">
+                @foreach (var p in Model.Pairs) { <option value="@p.PairNo">@p.PairNo пара</option> }
+            </select>
+            <select name="weeks">
+                @foreach (var k in Enum.GetValues<WeekKind>()) { <option value="@k">@k.ToDisplayName()</option> }
+            </select>
+            <select name="classroomId" required><option value="">— аудиторія —</option></select>
+            <button type="submit" class="btn btn-primary btn-sm">Поставити</button>
+        </form>
+        <p class="hint">Список аудиторій — лише вільні й придатні за типом і місткістю (<code>fn_free_rooms_for</code>). Остаточну перевірку робить БД.</p>
+    }
+}

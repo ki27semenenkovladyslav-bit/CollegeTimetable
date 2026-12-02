@@ -1,0 +1,24 @@
+@if (TempData[Flash.SuccessKey] is string success)
+{
+    <div class="alert alert-ok"><p>@success</p></div>
+}
+@if (TempData[Flash.WarningsKey] is string warnings)
+{
+    <div class="alert alert-warn">
+        @foreach (var line in warnings.Split('\n'))
+        {
+            <p>@line</p>
+        }
+        <span class="code">RAISE WARNING з тригера БД — зміну збережено</span>
+    </div>
+}
+@if (TempData[Flash.ErrorKey] is string error)
+{
+    <div class="alert alert-error">
+        <p>@error</p>
+        @if (TempData[Flash.CodeKey] is string code && code.Length > 0)
+        {
+            <span class="code">БД відхилила зміну: @code</span>
+        }
+    </div>
+}

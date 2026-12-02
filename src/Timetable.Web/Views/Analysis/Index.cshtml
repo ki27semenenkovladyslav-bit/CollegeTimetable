@@ -1,0 +1,155 @@
+@model AnalysisPageModel
+@using System.Globalization
+@using System.Text.Json
+@{
+    ViewData["Title"] = "Аналіз запитів";
+    var inv = CultureInfo.InvariantCulture;
+    var titles = new Dictionary<string, string>
+    {
+        ["q1_commission_load_report"] = "Q1. Звіт голови циклової комісії: виконання навантаження за рік",
+        ["q2_free_rooms"] = "Q2. Вільні аудиторії на дату й пару",
+        ["q3_group_gaps"] = "Q3. «Вікна» в розкладі груп (віконна функція)",
+        ["q4_journal_paging"] = "Q4. Сторінка журналу занять (пагінація)",
+        ["q5_semester_stats_brin"] = "Q5. Статистика журналу за семестр (BRIN проти B-tree)",
+        ["q6_scalar_function"] = "Q6. Години в розкладі: функція в рядку та оцінки кардинальності"
+    };
+    string Title(string code) => titles.TryGetValue(code, out var t) ? t : code;
+    string Ms(decimal? v) => v is null ? "—" : v.Value >= 100 ? v.Value.ToString("N0") : v.Value.ToString("0.##");
+    Dictionary<string, string> Parse(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.ToString());
+        }
+        catch (JsonException) { return new(); }
+    }
+}
+<div class="page-head">
+    <div>
+        <h1>Аналіз запитів</h1>
+        <p class="subtitle">
+            Результати лабораторії оптимізації зі схеми <code>perf</code>: заміри <code>EXPLAIN (ANALYZE, BUFFERS)</code>
+            для кожного варіанта запиту і збережені плани «до» та «після».
+        </p>
+    </div>
+</div>
+
+@if (!Model.Available || Model.Run is null)
+{
+    <div class="panel">
+        <h3>Результатів ще немає</h3>
+        <p>Схема <code>perf</code> з'являється після першого прогону лабораторії на даних режиму <code>large</code>:</p>
+        <pre class="mono">.\scripts\db-rebuild.ps1 -Scale large
+.\scripts\perf-run.ps1</pre>
+    </div>
+}
+else
+{
+    var settings = Parse(Model.Run.Settings);
+    var volume = Parse(Model.Run.DataVolume);
+    <form method="get" class="toolbar">
+        <div>
+            <label for="run">Прогін</label>
+            <select id="run" name="run" onchange="this.form.submit()">
+                @foreach (var r in Model.Runs)
+                {
+                    <option value="@r.Id" selected="@(r.Id == Model.Run.Id)">@r.Label</option>
+                }
+            </select>
+        </div>
+        <p class="muted small" style="margin:0 0 8px">
+            PostgreSQL @(settings.GetValueOrDefault("server_version")?.Split(' ')[0]) ·
+            work_mem @settings.GetValueOrDefault("work_mem") · shared_buffers @settings.GetValueOrDefault("shared_buffers") ·
+            журнал занять: @(long.TryParse(volume.GetValueOrDefault("lesson_occurrence"), out var occ) ? occ.ToString("N0") : "—") рядків ·
+            БД @volume.GetValueOrDefault("db_size") · теплих повторів: @Model.Run.Runs
+        </p>
+    </form>
+
+    @foreach (var query in Model.Queries)
+    {
+        var variants = query.ToList();
+        var baseline = variants.First().MedianMs ?? 0;
+        var best = variants.Where(v => v.MedianMs is not null).MinBy(v => v.MedianMs);
+        // Логарифмічна шкала: різниця між 5 000 мс і 1 мс інакше нечитабельна
+        var maxLog = variants.Max(v => Math.Log10((double)(v.MedianMs ?? 0) + 1));
+        <h2>@Title(query.Key)</h2>
+        <div class="bars">
+            @foreach (var v in variants)
+            {
+                var width = maxLog <= 0 ? 0 : 100 * Math.Log10((double)(v.MedianMs ?? 0) + 1) / maxLog;
+                <div class="@(v == best ? "best" : "")">@v.Variant</div>
+                <div class="track @(v == best ? "best" : "")"><span style="width:@width.ToString("0.#", inv)%"></span></div>
+                <div class="num">@Ms(v.MedianMs) мс</div>
+            }
+        </div>
+        <p class="hint">Шкала логарифмічна; зелений — найшвидший варіант.</p>
+        <div class="table-wrap">
+        <table>
+            <thead>
+            <tr>
+                <th>Варіант</th><th class="num">Медіана, мс</th><th class="num">Мін–макс</th><th class="num">Холодний</th>
+                <th class="num">Прискорення</th><th class="num">Shared hit</th><th class="num">Read (холодний)</th>
+                <th class="num">Temp written</th><th>Кореневий вузол</th><th>Нові об'єкти</th>
+            </tr>
+            </thead>
+            <tbody>
+            @foreach (var v in variants)
+            {
+                var speedup = v.MedianMs is > 0 ? baseline / v.MedianMs.Value : 0;
+                <tr>
+                    <td class="nowrap">@v.Variant</td>
+                    <td class="num"><strong>@Ms(v.MedianMs)</strong></td>
+                    <td class="num muted">@Ms(v.MinMs)–@Ms(v.MaxMs)</td>
+                    <td class="num">@Ms(v.ColdMs)</td>
+                    <td class="num">
+                        @if (speedup >= 1.5m) { <span class="badge badge-ok">×@speedup.ToString("0.#")</span> }
+                        else if (speedup > 0 && speedup < 0.9m) { <span class="badge badge-danger">×@speedup.ToString("0.#")</span> }
+                        else { <span class="muted">×@speedup.ToString("0.#")</span> }
+                    </td>
+                    <td class="num">@v.SharedHit?.ToString("N0")</td>
+                    <td class="num">@v.ColdSharedRead?.ToString("N0")</td>
+                    <td class="num">@(v.TempWritten is > 0 ? v.TempWritten.Value.ToString("N0") : "—")</td>
+                    <td class="small">@v.TopNode</td>
+                    <td class="small muted">@(v.Objects ?? "—")</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+        </div>
+    }
+
+    <h2 id="compare">Порівняння планів</h2>
+    <p class="muted small">
+        Дерево плану з <code>EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)</code> — запуск, найближчий до медіани.
+        Червона смуга — частка «власного» часу вузла (без дочірніх), червоне число рядків — оцінка планувальника
+        відрізняється від факту щонайменше в 10 разів.
+    </p>
+    <div class="toolbar" id="plan-controls" data-plan-url="@Url.Action("Plan")" data-run="@Model.Run.Id">
+        <div>
+            <label for="plan-query">Запит</label>
+            <select id="plan-query">
+                @foreach (var query in Model.Queries)
+                {
+                    <option value="@query.Key" data-variants="@string.Join(",", query.Select(v => v.Variant))">@Title(query.Key)</option>
+                }
+            </select>
+        </div>
+    </div>
+    <div class="compare">
+        <div>
+            <label for="plan-a">Варіант А («до»)</label>
+            <select id="plan-a"></select>
+            <div id="plan-a-view"></div>
+        </div>
+        <div>
+            <label for="plan-b">Варіант Б («після»)</label>
+            <select id="plan-b"></select>
+            <div id="plan-b-view"></div>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    <script src="~/js/plan.js" asp-append-version="true"></script>
+}

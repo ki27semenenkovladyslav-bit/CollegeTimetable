@@ -1,0 +1,52 @@
+@model TeacherForm
+@{
+    var isNew = Model.Id is null;
+    ViewData["Title"] = isNew ? "Новий викладач" : "Редагування викладача";
+}
+<div class="page-head">
+    <div>
+        <h1>@ViewData["Title"]</h1>
+        <p class="subtitle">Правила перевіряє БД: ПІБ — домен <code>person_name</code>, ставка — <code>ck_teacher_rate</code>, період роботи — тригери навантаження.</p>
+    </div>
+</div>
+<partial name="_FormErrors" />
+<form asp-action="@(isNew ? "Create" : "Edit")" asp-route-id="@Model.Id" method="post" class="form">
+    <div class="form-grid">
+        <div><label asp-for="LastName"></label><input asp-for="LastName" /><span asp-validation-for="LastName" class="field-error"></span></div>
+        <div><label asp-for="FirstName"></label><input asp-for="FirstName" /><span asp-validation-for="FirstName" class="field-error"></span></div>
+        <div><label asp-for="Patronymic"></label><input asp-for="Patronymic" /></div>
+        <div>
+            <label asp-for="CommissionId"></label>
+            <select asp-for="CommissionId">
+                <option value="">— оберіть —</option>
+                @foreach (var c in Model.Commissions) { <option value="@c.Id">@c.Name</option> }
+            </select>
+            <span asp-validation-for="CommissionId" class="field-error"></span>
+        </div>
+        <div>
+            <label asp-for="PositionId"></label>
+            <select asp-for="PositionId">
+                <option value="">— оберіть —</option>
+                @foreach (var p in Model.Positions) { <option value="@p.Id">@p.Name</option> }
+            </select>
+            <span asp-validation-for="PositionId" class="field-error"></span>
+        </div>
+        <div>
+            <label asp-for="Category"></label>
+            <select asp-for="Category" asp-items="TeacherForm.Categories"></select>
+        </div>
+        <div>
+            <label asp-for="Rate"></label>
+            <select asp-for="Rate">
+                @foreach (var r in TeacherForm.Rates) { <option value="@r.ToString("0.00")" selected="@(r == Model.Rate)">@r.ToString("0.##")</option> }
+            </select>
+            <div class="hint">Норма — ставка × 720 год; межа — 1080 год на рік.</div>
+        </div>
+        <div><label asp-for="HiredOn"></label><input asp-for="HiredOn" type="date" /><span asp-validation-for="HiredOn" class="field-error"></span></div>
+        <div><label asp-for="DismissedOn"></label><input asp-for="DismissedOn" type="date" /></div>
+    </div>
+    <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Зберегти</button>
+        <a class="btn" asp-action="Index">Скасувати</a>
+    </div>
+</form>

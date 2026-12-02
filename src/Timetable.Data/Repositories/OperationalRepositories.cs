@@ -1,0 +1,279 @@
+using Timetable.Domain;
+
+namespace Timetable.Data.Repositories;
+
+public sealed class WorkloadRepository(UnitOfWork uow) : RepositoryBase(uow)
+{
+    /// <summary>Навчальний план групи на семестр із підсумками розподілу.</summary>
+    public Task<IReadOnlyList<CurriculumRow>> CurriculumAsync(int semesterId, int groupId, CancellationToken ct = default) =>
+        QueryAsync<CurriculumRow>("""
+            SELECT c.curriculum_item_id, ci.discipline_id, c.discipline, d.commission_id,
+                   lt.code AS lesson_type_code, c.lesson_type, c.is_scheduled,
+                   c.plan_hours, c.by_subgroups, c.teacher_hours_needed,
+                   c.assigned_hours, c.unassigned_hours, c.scheduled_hours
+            FROM v_curriculum_coverage c
+            JOIN curriculum_item ci ON ci.id = c.curriculum_item_id
+            JOIN discipline d       ON d.id = ci.discipline_id
+            JOIN lesson_type lt     ON lt.id = ci.lesson_type_id
+            WHERE c.semester_id = @semesterId AND c.group_id = @groupId
+            ORDER BY c.discipline, lt.id
+            """, new { semesterId, groupId }, ct);
+
+    public Task<IReadOnlyList<AssignmentRow>> AssignmentsAsync(int semesterId, int groupId, CancellationToken ct = default) =>
+        QueryAsync<AssignmentRow>("""
+            SELECT workload_id, curriculum_item_id, semester_id, group_id, subgroup_no, teacher_id, teacher,
+                   discipline, lesson_type_code, lesson_type, is_scheduled, hours, scheduled_hours, remaining_hours
+            FROM v_workload_status
+            WHERE semester_id = @semesterId AND group_id = @groupId
+            ORDER BY discipline, lesson_type_code, subgroup_no NULLS FIRST, teacher
+            """, new { semesterId, groupId }, ct);
+
+    /// <summary>Викладачі, що працюють у семестрі, з розподіленими годинами навчального року.</summary>
+    public Task<IReadOnlyList<TeacherOption>> TeacherOptionsAsync(int semesterId, CancellationToken ct = default) =>
+        QueryAsync<TeacherOption>("""
+            SELECT t.id, t.short_name, t.commission_id,
+                   round(t.rate * p.hours_per_rate)::int AS norm_hours,
+                   coalesce((SELECT sum(w.hours)
+                             FROM workload_assignment w
+                             JOIN semester s2 ON s2.id = w.semester_id
+                             WHERE w.teacher_id = t.id AND s2.academic_year_id = s.academic_year_id), 0)::int AS assigned_hours
+            FROM teacher t
+            CROSS JOIN policy p
+            JOIN semester s ON s.id = @semesterId
+            WHERE t.hired_on <= s.ends_on
+              AND (t.dismissed_on IS NULL OR t.dismissed_on >= s.starts_on)
+            ORDER BY t.short_name
+            """, new { semesterId }, ct);
+
+    public Task<int> AssignAsync(int curriculumItemId, int? subgroupNo, int teacherId, int hours, CancellationToken ct = default) =>
+        ScalarGuardedAsync<int>("""
+            INSERT INTO workload_assignment (curriculum_item_id, subgroup_no, teacher_id, hours)
+            VALUES (@curriculumItemId, @subgroupNo, @teacherId, @hours)
+            RETURNING id
+            """, new { curriculumItemId, subgroupNo, teacherId, hours }, ct);
+
+    public Task<int> DeleteAsync(int workloadId, CancellationToken ct = default) =>
+        ExecuteGuardedAsync("DELETE FROM workload_assignment WHERE id = @workloadId", new { workloadId }, ct);
+
+    public Task<IReadOnlyList<TeacherLoadRow>> TeacherLoadsAsync(int academicYearId, int? commissionId, CancellationToken ct = default) =>
+        QueryAsync<TeacherLoadRow>("""
+            SELECT l.teacher_id, l.short_name, l.commission_id, c.name AS commission,
+                   l.academic_year_id, l.academic_year, l.rate, l.norm_hours, l.hard_limit_hours,
+                   l.assigned_hours, l.classroom_hours, l.other_hours, l.timetable_hours, l.conducted_hours,
+                   l.load_pct, l.load_status
+            FROM v_teacher_load l
+            JOIN cycle_commission c ON c.id = l.commission_id
+            WHERE l.academic_year_id = @academicYearId
+              AND (@commissionId::int IS NULL OR l.commission_id = @commissionId)
+            ORDER BY l.load_pct DESC, l.short_name
+            """, new { academicYearId, commissionId }, ct);
+}
+
+public sealed class ScheduleRepository(UnitOfWork uow) : RepositoryBase(uow)
+{
+    private const string SlotColumns = """
+        slot_id, semester_id, day_of_week, day_name, pair_no, starts_at, ends_at, week_kind,
+        group_id, group_code, subgroup_no, discipline, discipline_short, lesson_type_code, lesson_type,
+        teacher_id, teacher, classroom_id, classroom
+        """;
+
+    /// <summary>Слоти семестру для групи / викладача / аудиторії.</summary>
+    public Task<IReadOnlyList<SlotView>> GridAsync(int semesterId, GridMode mode, int entityId, CancellationToken ct = default)
+    {
+        // Ім'я колонки — лише з переліку режимів, тож підстановка безпечна; окремий запит на кожен
+        // режим дозволяє планувальнику використати відповідний GiST-індекс обмеження EXCLUDE.
+        var column = mode switch
+        {
+            GridMode.Teacher => "teacher_id",
+            GridMode.Classroom => "classroom_id",
+            _ => "group_id"
+        };
+        return QueryAsync<SlotView>($"""
+            SELECT {SlotColumns}
+            FROM v_timetable
+            WHERE semester_id = @semesterId AND {column} = @entityId
+            ORDER BY day_of_week, pair_no, weeks, subgroup_no NULLS FIRST
+            """, new { semesterId, entityId }, ct);
+    }
+
+    public Task<IReadOnlyList<Lookup>> TeachersInSemesterAsync(int semesterId, CancellationToken ct = default) =>
+        QueryAsync<Lookup>("""
+            SELECT DISTINCT t.id, t.short_name AS name
+            FROM schedule_slot s JOIN teacher t ON t.id = s.teacher_id
+            WHERE s.semester_id = @semesterId
+            ORDER BY name
+            """, new { semesterId }, ct);
+
+    public Task<IReadOnlyList<Lookup>> ClassroomsAsync(CancellationToken ct = default) =>
+        QueryAsync<Lookup>("""
+            SELECT r.id, r.building::text || '-' || r.room_no || ' · ' || rt.name || ', ' || r.capacity || ' місць' AS name
+            FROM classroom r JOIN room_type rt ON rt.id = r.room_type_id
+            ORDER BY r.building, lpad(r.room_no, 5, '0')
+            """, ct: ct);
+
+    /// <summary>Аудиторне навантаження групи, яке ще не повністю стоїть у розкладі.</summary>
+    public Task<IReadOnlyList<AssignmentRow>> OpenWorkloadAsync(int semesterId, int groupId, CancellationToken ct = default) =>
+        QueryAsync<AssignmentRow>("""
+            SELECT workload_id, curriculum_item_id, semester_id, group_id, subgroup_no, teacher_id, teacher,
+                   discipline, lesson_type_code, lesson_type, is_scheduled, hours, scheduled_hours, remaining_hours
+            FROM v_workload_status
+            WHERE semester_id = @semesterId AND group_id = @groupId AND is_scheduled AND remaining_hours > 0
+            ORDER BY discipline, lesson_type_code, subgroup_no NULLS FIRST
+            """, new { semesterId, groupId }, ct);
+
+    public Task<IReadOnlyList<FreeRoom>> FreeRoomsAsync(int workloadId, int day, int pair, WeekKind weeks, CancellationToken ct = default) =>
+        QueryAsync<FreeRoom>("""
+            SELECT classroom_id, label, room_type, capacity
+            FROM fn_free_rooms_for(@workloadId, @day, @pair, @weeks::int4range)
+            """, new { workloadId, day, pair, weeks = weeks.ToRange() }, ct);
+
+    /// <summary>
+    /// Ставить заняття в розклад. Конфлікти відхиляють обмеження EXCLUDE (23P01) і тригери —
+    /// тоді в тій самій транзакції (після відкату до SAVEPOINT) знаходимо, з чим саме конфлікт.
+    /// </summary>
+    public async Task<SlotResult> AddSlotAsync(NewSlot slot, CancellationToken ct = default)
+    {
+        try
+        {
+            var id = await ScalarGuardedAsync<int>("""
+                INSERT INTO schedule_slot (workload_id, day_of_week, pair_no, weeks, classroom_id)
+                VALUES (@WorkloadId, @DayOfWeek, @PairNo, @weeks::int4range, @ClassroomId)
+                RETURNING id
+                """, new { slot.WorkloadId, slot.DayOfWeek, slot.PairNo, weeks = slot.Weeks.ToRange(), slot.ClassroomId }, ct);
+            return SlotResult.Ok(id);
+        }
+        catch (DbRuleException e) when (e.IsScheduleConflict)
+        {
+            var conflicts = await ConflictsAsync(slot, ct);
+            return SlotResult.Fail(e, conflicts);
+        }
+        catch (DbRuleException e)
+        {
+            return SlotResult.Fail(e, []);
+        }
+    }
+
+    public Task<IReadOnlyList<SlotConflict>> ConflictsAsync(NewSlot slot, CancellationToken ct = default) =>
+        QueryAsync<SlotConflict>("""
+            SELECT slot_id, reasons, group_code, subgroup_no, discipline, lesson_type, teacher, classroom, week_kind
+            FROM fn_slot_conflicts(@WorkloadId, @DayOfWeek, @PairNo, @weeks::int4range, @ClassroomId)
+            """, new { slot.WorkloadId, slot.DayOfWeek, slot.PairNo, weeks = slot.Weeks.ToRange(), slot.ClassroomId }, ct);
+
+    /// <summary>
+    /// Видаляє слот разом із ЗАПЛАНОВАНИМИ заняттями журналу. Якщо є історія (проведені,
+    /// скасовані, заміни), FK fk_occurrence_slot не дасть видалити — історія захищена.
+    /// </summary>
+    public Task<int> DeleteSlotAsync(int slotId, CancellationToken ct = default) =>
+        GuardedAsync(async exec =>
+        {
+            await exec("DELETE FROM lesson_occurrence WHERE slot_id = @slotId AND status = 'planned'", new { slotId });
+            return await exec("DELETE FROM schedule_slot WHERE id = @slotId", new { slotId });
+        }, ct);
+
+    /// <summary>Генерує заплановані заняття журналу для нових слотів семестру.</summary>
+    public Task<long> GenerateOccurrencesAsync(int semesterId, CancellationToken ct = default) =>
+        ScalarGuardedAsync<long>("SELECT fn_generate_occurrences(@semesterId)", new { semesterId }, ct);
+}
+
+public sealed class SlotResult
+{
+    public bool Success { get; private init; }
+    public int? SlotId { get; private init; }
+    public DbRuleException? Error { get; private init; }
+    public IReadOnlyList<SlotConflict> Conflicts { get; private init; } = [];
+
+    public static SlotResult Ok(int id) => new() { Success = true, SlotId = id };
+
+    public static SlotResult Fail(DbRuleException error, IReadOnlyList<SlotConflict> conflicts) =>
+        new() { Success = false, Error = error, Conflicts = conflicts };
+}
+
+public sealed class PerfRepository(UnitOfWork uow) : RepositoryBase(uow)
+{
+    /// <summary>Схема perf з'являється після першого запуску perf/run.sh.</summary>
+    public Task<bool> IsAvailableAsync(CancellationToken ct = default) =>
+        ScalarAsync<bool>("SELECT to_regclass('perf.run') IS NOT NULL AND has_schema_privilege('perf', 'USAGE')", ct: ct);
+
+    public Task<IReadOnlyList<PerfRun>> RunsAsync(CancellationToken ct = default) =>
+        QueryAsync<PerfRun>("""
+            SELECT id, started_at, label, runs, settings::text AS settings, data_volume::text AS data_volume
+            FROM perf.run
+            ORDER BY id DESC
+            """, ct: ct);
+
+    public Task<IReadOnlyList<PerfVariant>> SummaryAsync(long runId, CancellationToken ct = default) =>
+        QueryAsync<PerfVariant>("""
+            SELECT v.query_code, v.variant, v.median_ms, v.min_ms, v.max_ms, v.cold_ms, v.planning_ms,
+                   v.shared_hit, v.cold_shared_read, v.temp_written, v.actual_rows, v.top_node,
+                   (SELECT string_agg(a.object_name || ' (' || pg_size_pretty(a.size_bytes) || ')', ', ')
+                    FROM perf.artifact a
+                    WHERE a.run_id = v.run_id AND a.query_code = v.query_code AND a.variant = v.variant) AS objects
+            FROM perf.v_summary v
+            WHERE v.run_id = @runId
+            ORDER BY v.query_code, v.variant
+            """, new { runId }, ct);
+
+    /// <summary>План «теплого» запуску, найближчого до медіани (EXPLAIN … FORMAT JSON).</summary>
+    public Task<string?> PlanAsync(long runId, string queryCode, string variant, CancellationToken ct = default) =>
+        QuerySingleOrDefaultAsync<string>("""
+            WITH m AS (
+                SELECT plan, (plan -> 0 ->> 'Execution Time')::numeric AS t
+                FROM perf.measurement
+                WHERE run_id = @runId AND query_code = @queryCode AND variant = @variant AND cache = 'warm'
+            )
+            SELECT plan::text
+            FROM m
+            ORDER BY abs(t - (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY t) FROM m)::numeric)
+            LIMIT 1
+            """, new { runId, queryCode, variant }, ct);
+}
+
+public sealed class UserRepository(UnitOfWork uow) : RepositoryBase(uow)
+{
+    /// <summary>Перевірка пароля відбувається в БД (bcrypt, fn_app_login).</summary>
+    public Task<AppUserRow?> LoginAsync(string login, string password, CancellationToken ct = default) =>
+        QuerySingleOrDefaultAsync<AppUserRow>(
+            "SELECT id, login, display_name, role FROM fn_app_login(@login, @password)", new { login, password }, ct);
+}
+
+public sealed class DashboardRepository(UnitOfWork uow) : RepositoryBase(uow)
+{
+    public Task<DashboardStats?> StatsAsync(int semesterId, CancellationToken ct = default) =>
+        QuerySingleOrDefaultAsync<DashboardStats>("""
+            WITH sem AS (
+                SELECT s.id, s.academic_year_id, y.name || ', ' || s.term || '-й семестр' AS label
+                FROM semester s JOIN academic_year y ON y.id = s.academic_year_id
+                WHERE s.id = @semesterId
+            ), lessons AS (
+                SELECT count(*)                                         AS total,
+                       count(*) FILTER (WHERE o.status = 'conducted')   AS conducted,
+                       count(*) FILTER (WHERE o.status = 'replaced')    AS replaced,
+                       count(*) FILTER (WHERE o.status = 'cancelled')   AS cancelled
+                FROM lesson_occurrence o
+                JOIN schedule_slot sl ON sl.id = o.slot_id
+                WHERE sl.semester_id = @semesterId
+            ), year_load AS (
+                SELECT w.teacher_id, sum(w.hours) AS hours
+                FROM workload_assignment w
+                JOIN semester s2 ON s2.id = w.semester_id
+                WHERE s2.academic_year_id = (SELECT academic_year_id FROM sem)
+                GROUP BY w.teacher_id
+            )
+            SELECT (SELECT label FROM sem)                                                     AS semester_label,
+                   (SELECT count(*) FROM v_group_year gy
+                    WHERE gy.academic_year_id = (SELECT academic_year_id FROM sem))::int        AS groups,
+                   (SELECT count(*) FROM teacher WHERE dismissed_on IS NULL)::int               AS active_teachers,
+                   (SELECT count(*) FROM classroom)::int                                       AS classrooms,
+                   (SELECT count(*) FROM schedule_slot WHERE semester_id = @semesterId)::int   AS slots,
+                   l.total AS lessons_total, l.conducted AS lessons_conducted,
+                   l.replaced AS lessons_replaced, l.cancelled AS lessons_cancelled,
+                   (SELECT count(*) FROM year_load yl JOIN teacher t ON t.id = yl.teacher_id CROSS JOIN policy p
+                    WHERE yl.hours > t.rate * p.hours_per_rate)::int                           AS teachers_over_norm,
+                   (SELECT count(*) FROM curriculum_item ci
+                    WHERE ci.semester_id = @semesterId
+                      AND ci.hours * CASE WHEN ci.by_subgroups THEN 2 ELSE 1 END >
+                          coalesce((SELECT sum(w.hours) FROM workload_assignment w
+                                    WHERE w.curriculum_item_id = ci.id), 0))::int               AS unassigned_items
+            FROM lessons l
+            """, new { semesterId }, ct);
+}

@@ -1,0 +1,142 @@
+@model WorkloadPageModel
+@{
+    ViewData["Title"] = "Розподіл педнавантаження";
+    var groupName = Model.Groups.FirstOrDefault(g => g.Id == Model.GroupId)?.Name;
+    var totalPlan = Model.Curriculum.Sum(c => c.TeacherHoursNeeded);
+    var totalAssigned = Model.Curriculum.Sum(c => c.AssignedHours);
+}
+<div class="page-head">
+    <div>
+        <h1>Розподіл педнавантаження</h1>
+        <p class="subtitle">
+            Години плану закріплюються за викладачами. Тригер БД блокує перевищення плану (TT021),
+            роботу поза періодом працевлаштування (TT022) і понад 1080 год на рік (TT023); перевищення норми ставки — лише попередження.
+        </p>
+    </div>
+</div>
+
+<form method="get" class="toolbar">
+    <div>
+        <label for="semester">Семестр</label>
+        <select id="semester" name="semester" onchange="this.form.submit()">
+            @foreach (var s in Model.Semesters)
+            {
+                <option value="@s.Id" selected="@(s.Id == Model.SemesterId)">@s.Label</option>
+            }
+        </select>
+    </div>
+    <div>
+        <label for="group">Група</label>
+        <select id="group" name="group" onchange="this.form.submit()">
+            @foreach (var g in Model.Groups)
+            {
+                <option value="@g.Id" selected="@(g.Id == Model.GroupId)">@g.Name</option>
+            }
+        </select>
+    </div>
+    @if (Model.GroupId is not null)
+    {
+        <p class="muted small" style="margin:0 0 8px">
+            @groupName: розподілено @totalAssigned з @totalPlan год ·
+            <a asp-controller="Timetable" asp-action="Index" asp-route-semester="@Model.SemesterId" asp-route-mode="Group" asp-route-id="@Model.GroupId">розклад групи</a>
+        </p>
+    }
+</form>
+
+@foreach (var row in Model.Curriculum)
+{
+    var assignments = Model.AssignmentsOf(row.CurriculumItemId).ToList();
+    var subgroups = row.BySubgroups ? new int?[] { 1, 2 } : new int?[] { null };
+    <div class="item" id="ci-@row.CurriculumItemId">
+        <div class="item-head">
+            <div>
+                <span class="item-title">@row.Discipline</span>
+                <span class="muted"> · @row.LessonType</span>
+                @if (row.BySubgroups) { <span class="badge">по підгрупах</span> }
+                @if (!row.IsScheduled) { <span class="badge">позааудиторна</span> }
+            </div>
+            <div class="small">
+                план @row.PlanHours год@(row.BySubgroups ? " × 2 підгрупи" : "") ·
+                розподілено @row.AssignedHours / @row.TeacherHoursNeeded
+                @if (row.UnassignedHours > 0)
+                {
+                    <span class="badge badge-warn">не розподілено @row.UnassignedHours</span>
+                }
+                else
+                {
+                    <span class="badge badge-ok">повністю</span>
+                }
+                @if (row.IsScheduled)
+                {
+                    <span class="muted"> · у розкладі @row.ScheduledHours год</span>
+                }
+            </div>
+        </div>
+
+        @if (assignments.Count > 0)
+        {
+            <table>
+                <tbody>
+                @foreach (var a in assignments)
+                {
+                    <tr>
+                        <td style="width:34%">@a.Teacher</td>
+                        <td class="small muted" style="width:16%">@(a.SubgroupNo is null ? "вся група" : $"підгрупа {a.SubgroupNo}")</td>
+                        <td class="num" style="width:12%">@a.Hours год</td>
+                        <td class="small muted">
+                            @if (a.IsScheduled)
+                            {
+                                @:у розкладі @a.ScheduledHours, залишок @a.RemainingHours
+                            }
+                        </td>
+                        <td class="actions">
+                            @if (Model.CanEdit)
+                            {
+                                <form asp-action="Unassign" method="post" class="inline" data-confirm="Скасувати закріплення @a.Teacher? Слоти розкладу цього навантаження буде видалено каскадно.">
+                                    <input type="hidden" name="semester" value="@Model.SemesterId" />
+                                    <input type="hidden" name="group" value="@Model.GroupId" />
+                                    <input type="hidden" name="workloadId" value="@a.WorkloadId" />
+                                    <button type="submit" class="btn-link btn-danger">Скасувати</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        }
+
+        @if (Model.CanEdit && row.UnassignedHours > 0)
+        {
+            <form asp-action="Assign" method="post" class="assign-form">
+                <input type="hidden" name="semester" value="@Model.SemesterId" />
+                <input type="hidden" name="group" value="@Model.GroupId" />
+                <input type="hidden" name="curriculumItemId" value="@row.CurriculumItemId" />
+                <select name="teacherId" required>
+                    <option value="">— викладач —</option>
+                    @foreach (var t in Model.Teachers.OrderByDescending(t => t.CommissionId == row.CommissionId).ThenBy(t => t.ShortName))
+                    {
+                        <option value="@t.Id">@(t.CommissionId == row.CommissionId ? "" : "· ")@t.ShortName — @t.AssignedHours / @t.NormHours год</option>
+                    }
+                </select>
+                @if (row.BySubgroups)
+                {
+                    <select name="subgroupNo">
+                        @foreach (var sg in subgroups.Where(sg => Model.Remaining(row, sg) > 0))
+                        {
+                            <option value="@sg">підгрупа @sg (залишок @Model.Remaining(row, sg))</option>
+                        }
+                    </select>
+                }
+                <input type="number" name="hours" min="1" value="@subgroups.Select(sg => Model.Remaining(row, sg)).Where(h => h > 0).DefaultIfEmpty(0).First()" aria-label="Години" />
+                <span class="muted small">год</span>
+                <button type="submit" class="btn btn-sm">Закріпити</button>
+            </form>
+        }
+    </div>
+}
+
+@if (Model.GroupId is not null && Model.Curriculum.Count == 0)
+{
+    <p class="muted">Для групи немає навчального плану в цьому семестрі.</p>
+}

@@ -1,0 +1,10 @@
+@if (!ViewData.ModelState.IsValid)
+{
+    <div class="alert alert-error">
+        <div asp-validation-summary="ModelOnly"></div>
+        @if (ViewData["DbErrorCode"] is string code)
+        {
+            <span class="code">БД відхилила зміну: @code</span>
+        }
+    </div>
+}

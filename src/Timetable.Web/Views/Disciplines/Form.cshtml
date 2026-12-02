@@ -1,0 +1,37 @@
+@model DisciplineForm
+@{
+    var isNew = Model.Id is null;
+    ViewData["Title"] = isNew ? "Нова дисципліна" : "Редагування дисципліни";
+}
+<div class="page-head">
+    <div>
+        <h1>@ViewData["Title"]</h1>
+        <p class="subtitle">Профільне приміщення визначає, де можна проводити практичні й лабораторні (функція <code>fn_room_fits</code>).</p>
+    </div>
+</div>
+<partial name="_FormErrors" />
+<form asp-action="@(isNew ? "Create" : "Edit")" asp-route-id="@Model.Id" method="post" class="form">
+    <div class="form-grid">
+        <div class="full"><label asp-for="Name"></label><input asp-for="Name" /><span asp-validation-for="Name" class="field-error"></span></div>
+        <div><label asp-for="ShortName"></label><input asp-for="ShortName" /></div>
+        <div>
+            <label asp-for="CommissionId"></label>
+            <select asp-for="CommissionId">
+                <option value="">— оберіть —</option>
+                @foreach (var c in Model.Commissions) { <option value="@c.Id">@c.Name</option> }
+            </select>
+            <span asp-validation-for="CommissionId" class="field-error"></span>
+        </div>
+        <div>
+            <label asp-for="ProfileRoomTypeId"></label>
+            <select asp-for="ProfileRoomTypeId">
+                <option value="">не потрібне</option>
+                @foreach (var t in Model.RoomTypes) { <option value="@t.Id">@t.Name</option> }
+            </select>
+        </div>
+    </div>
+    <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Зберегти</button>
+        <a class="btn" asp-action="Index">Скасувати</a>
+    </div>
+</form>
