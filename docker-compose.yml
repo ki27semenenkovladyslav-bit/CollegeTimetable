@@ -1,0 +1,87 @@
+# PostgreSQL 18 для курсового проєкту CollegeTimetable.
+#   docker compose up -d                       — запуск БД (при першому старті будується схема і дані TT_SEED_SCALE)
+#   docker compose --profile tools up -d       — додатково pgAdmin на http://localhost:5050
+#
+# Дані БД зберігаються в ІМЕНОВАНОМУ томі Docker (а не в папці проєкту),
+# тому OneDrive не синхронізує й не блокує файли кластера.
+name: collegetimetable
+
+services:
+  db:
+    image: postgres:18
+    container_name: tt-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: postgres
+      # ICU-колація uk-UA: правильне сортування Є, І, Ї, Ґ у ПІБ та назвах.
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale-provider=icu --icu-locale=uk-UA --locale=C.UTF-8"
+      TT_APP_PASSWORD: ${TT_APP_PASSWORD:?Set TT_APP_PASSWORD in .env}
+      TT_READONLY_PASSWORD: ${TT_READONLY_PASSWORD:?Set TT_READONLY_PASSWORD in .env}
+      TT_SEED_SCALE: ${TT_SEED_SCALE:-small}
+      # Пароль демо-користувачів вебзастосунку (admin / dispatcher / viewer)
+      TT_WEB_PASSWORD: ${TT_WEB_PASSWORD:-}
+      TZ: Europe/Kyiv
+      PGTZ: Europe/Kyiv
+    command:
+      - postgres
+      # Статистика запитів для лабораторії оптимізації
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - pg_stat_statements.track=all
+      # Час операцій вводу-виводу у EXPLAIN (ANALYZE, BUFFERS)
+      - -c
+      - track_io_timing=on
+      # Пам'ять: work_mem навмисно стандартний (4MB), щоб було видно розлив сортувань на диск
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - effective_cache_size=1GB
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=256MB
+      # SSD
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - timezone=Europe/Kyiv
+      - -c
+      - log_timezone=Europe/Kyiv
+    ports:
+      - "127.0.0.1:${TT_DB_PORT:-5433}:5432"
+    volumes:
+      # PostgreSQL 18+: том монтується в /var/lib/postgresql (PGDATA = /var/lib/postgresql/18/docker)
+      - pgdata:/var/lib/postgresql
+      - ./db:/db:ro
+      - ./perf:/perf
+      - ./docker/initdb:/docker-entrypoint-initdb.d:ro
+    # Паралельні hash-join на великих таблицях потребують більше /dev/shm, ніж 64MB за замовчуванням
+    shm_size: 512mb
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 30s
+
+  pgadmin:
+    image: dpage/pgadmin4:9
+    profiles: ["tools"]
+    container_name: tt-pgadmin
+    restart: unless-stopped
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@example.com
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:-change-me-pgadmin}
+      PGADMIN_CONFIG_SERVER_MODE: "False"
+    ports:
+      - "127.0.0.1:5050:80"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+    name: collegetimetable_pgdata

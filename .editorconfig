@@ -1,0 +1,28 @@
+# Жорсткий UTF-8 для всього проєкту (у курсовій за 3 курс кирилиця в .cs була пошкоджена подвійним перекодуванням).
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+[*.{yml,yaml,json}]
+indent_size = 2
+
+[*.md]
+indent_size = 2
+trim_trailing_whitespace = false
+
+# Windows PowerShell 5.1 читає файли без BOM як ANSI (cp1251), тому для .ps1 потрібен BOM.
+[*.ps1]
+charset = utf-8-bom
+end_of_line = crlf
+
+[*.sln]
+end_of_line = crlf
+
+[*.{cs,cshtml}]
+indent_size = 4

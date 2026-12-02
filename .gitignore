@@ -1,0 +1,29 @@
+# --- Секрети та локальні налаштування ---
+.env
+*.local.json
+.claude/settings.local.json
+
+# --- .NET ---
+bin/
+obj/
+*.user
+*.suo
+.vs/
+TestResults/
+
+# --- Node / інструменти ---
+node_modules/
+.playwright-mcp/
+
+# --- IDE / ОС ---
+.idea/
+.vscode/*
+!.vscode/extensions.json
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# --- Тимчасові файли ---
+*.log
+tmp/
+perf/results/**/_tmp*
