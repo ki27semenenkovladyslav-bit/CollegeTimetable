@@ -1,0 +1,72 @@
+Sort  (cost=1226042.02..1226042.11 rows=36 width=49) (actual time=5087.317..5093.798 rows=22.00 loops=1)
+  Sort Key: t.short_name
+  Sort Method: quicksort  Memory: 26kB
+  Buffers: shared hit=7267006 read=51920
+  I/O Timings: shared read=9.276
+  ->  Nested Loop  (cost=0.15..1226041.09 rows=36 width=49) (actual time=438.832..5093.383 rows=22.00 loops=1)
+        Buffers: shared hit=7267003 read=51920
+        I/O Timings: shared read=9.276
+        ->  Seq Scan on cycle_commission c  (cost=0.00..1.11 rows=1 width=2) (actual time=198.383..198.385 rows=1.00 loops=1)
+              Filter: ((name)::text = 'Економіки та обліку'::text)
+              Rows Removed by Filter: 8
+              Buffers: shared hit=1
+        ->  Index Scan using ix_teacher_commission on teacher t  (cost=0.15..18.89 rows=36 width=35) (actual time=0.027..0.085 rows=22.00 loops=1)
+              Index Cond: (commission_id = c.id)
+              Filter: ((hired_on <= '2025-09-01'::date) AND ((dismissed_on IS NULL) OR (dismissed_on >= '2026-06-30'::date)))
+              Rows Removed by Filter: 12
+              Index Searches: 1
+              Buffers: shared hit=4
+        SubPlan 1
+          ->  Aggregate  (cost=6.15..6.16 rows=1 width=8) (actual time=0.038..0.039 rows=1.00 loops=22)
+                Buffers: shared hit=156
+                ->  Nested Loop  (cost=1.59..6.10 rows=19 width=2) (actual time=0.024..0.030 rows=28.64 loops=22)
+                      Buffers: shared hit=156
+                      ->  Hash Join  (cost=1.18..2.53 rows=2 width=2) (actual time=0.012..0.012 rows=2.00 loops=22)
+                            Hash Cond: (s.academic_year_id = y.id)
+                            Buffers: shared hit=23
+                            ->  Seq Scan on semester s  (cost=0.00..1.26 rows=26 width=4) (actual time=0.003..0.004 rows=26.00 loops=22)
+                                  Buffers: shared hit=22
+                            ->  Hash  (cost=1.16..1.16 rows=1 width=2) (actual time=0.021..0.022 rows=1.00 loops=1)
+                                  Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                                  Buffers: shared hit=1
+                                  ->  Seq Scan on academic_year y  (cost=0.00..1.16 rows=1 width=2) (actual time=0.017..0.018 rows=1.00 loops=1)
+                                        Filter: (start_year = 2025)
+                                        Rows Removed by Filter: 12
+                                        Buffers: shared hit=1
+                      ->  Index Only Scan using ix_wa_teacher_semester on workload_assignment w  (cost=0.42..1.70 rows=9 width=4) (actual time=0.006..0.007 rows=14.32 loops=44)
+                            Index Cond: ((teacher_id = t.id) AND (semester_id = s.id))
+                            Heap Fetches: 0
+                            Index Searches: 44
+                            Buffers: shared hit=133
+        SubPlan 2
+          ->  Aggregate  (cost=34049.96..34049.97 rows=1 width=8) (actual time=222.156..222.450 rows=1.00 loops=22)
+                Buffers: shared hit=7266842 read=51920
+                I/O Timings: shared read=9.276
+                ->  Nested Loop  (cost=1000.29..34049.91 rows=22 width=0) (actual time=123.180..222.394 rows=295.77 loops=22)
+                      Buffers: shared hit=7266842 read=51920
+                      I/O Timings: shared read=9.276
+                      ->  Gather  (cost=1000.00..31156.88 rows=4441 width=8) (actual time=122.625..133.466 rows=107484.00 loops=22)
+                            Workers Planned: 2
+                            Workers Launched: 2
+                            Buffers: shared hit=172898 read=51920
+                            I/O Timings: shared read=9.276
+                            ->  Parallel Seq Scan on lesson_occurrence o  (cost=0.00..29712.78 rows=1850 width=8) (actual time=105.058..117.899 rows=35828.00 loops=66)
+                                  Filter: ((status = ANY ('{conducted,replaced}'::lesson_status[])) AND (((EXTRACT(year FROM lesson_date) = '2025'::numeric) AND (EXTRACT(month FROM lesson_date) >= '9'::numeric)) OR ((EXTRACT(year FROM lesson_date) = '2026'::numeric) AND (EXTRACT(month FROM lesson_date) <= '8'::numeric))))
+                                  Rows Removed by Filter: 444167
+                                  Buffers: shared hit=172898 read=51920
+                                  I/O Timings: shared read=9.276
+                      ->  Index Scan using pk_schedule_slot on schedule_slot sl  (cost=0.29..0.64 rows=1 width=8) (actual time=0.001..0.001 rows=0.00 loops=2364648)
+                            Index Cond: (id = o.slot_id)
+                            Filter: (COALESCE(o.substitute_teacher_id, teacher_id) = t.id)
+                            Rows Removed by Filter: 1
+                            Index Searches: 2364648
+                            Buffers: shared hit=7093944
+Settings: effective_cache_size = '1GB', random_page_cost = '1.1', search_path = 'timetable, ext, public'
+Planning:
+  Buffers: shared hit=847
+Planning Time: 1.601 ms
+JIT:
+  Functions: 47
+  Options: Inlining true, Optimization true, Expressions true, Deforming true
+  Timing: Generation 1.801 ms (Deform 0.559 ms), Inlining 171.809 ms, Optimization 101.645 ms, Emission 73.458 ms, Total 348.713 ms
+Execution Time: 5112.997 ms

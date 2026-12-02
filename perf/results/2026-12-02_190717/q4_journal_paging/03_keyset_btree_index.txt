@@ -1,0 +1,22 @@
+Limit  (cost=0.73..7.20 rows=50 width=22) (actual time=1.233..1.311 rows=50.00 loops=1)
+  Buffers: shared hit=155
+  ->  Nested Loop  (cost=0.73..173100.19 rows=1337776 width=22) (actual time=1.232..1.308 rows=50.00 loops=1)
+        Buffers: shared hit=155
+        ->  Index Scan Backward using ix_perf_occurrence_date_id on lesson_occurrence o  (cost=0.43..39334.63 rows=1337776 width=20) (actual time=0.010..0.025 rows=50.00 loops=1)
+              Index Cond: (ROW(lesson_date, id) < ROW('2026-09-28'::date, 1339985))
+              Index Searches: 1
+              Buffers: shared hit=5
+        ->  Memoize  (cost=0.30..0.32 rows=1 width=10) (actual time=0.025..0.025 rows=1.00 loops=50)
+              Cache Key: o.slot_id
+              Cache Mode: logical
+              Hits: 0  Misses: 50  Evictions: 0  Overflows: 0  Memory Usage: 6kB
+              Buffers: shared hit=150
+              ->  Index Scan using pk_schedule_slot on schedule_slot sl  (cost=0.29..0.31 rows=1 width=10) (actual time=0.001..0.001 rows=1.00 loops=50)
+                    Index Cond: (id = o.slot_id)
+                    Index Searches: 50
+                    Buffers: shared hit=150
+Settings: effective_cache_size = '1GB', random_page_cost = '1.1', search_path = 'timetable, ext, public'
+Planning:
+  Buffers: shared hit=400
+Planning Time: 0.655 ms
+Execution Time: 1.527 ms

@@ -1,0 +1,43 @@
+Aggregate  (cost=109928.23..109928.24 rows=1 width=24) (actual time=537.662..537.671 rows=1.00 loops=1)
+  Buffers: shared hit=2206 read=9085, temp read=1207 written=1213
+  I/O Timings: shared read=0.685, temp read=2.232 write=7.806
+  ->  Subquery Scan on ordered  (cost=90031.86..107938.59 rows=159171 width=8) (actual time=376.379..535.902 rows=27542.00 loops=1)
+        Filter: ((ordered.pair_no - ordered.prev_pair) > 1)
+        Rows Removed by Filter: 465052
+        Buffers: shared hit=2206 read=9085, temp read=1207 written=1213
+        I/O Timings: shared read=0.685, temp read=2.232 write=7.806
+        ->  WindowAgg  (cost=90031.86..100775.90 rows=477513 width=12) (actual time=376.340..518.080 rows=492594.00 loops=1)
+              Window: w1 AS (PARTITION BY sl.group_id, o.lesson_date ORDER BY sl.pair_no)
+              Storage: Memory  Maximum Storage: 17kB
+              Buffers: shared hit=2206 read=9085, temp read=1207 written=1213
+              I/O Timings: shared read=0.685, temp read=2.232 write=7.806
+              ->  Sort  (cost=90031.86..91225.64 rows=477513 width=10) (actual time=376.289..413.780 rows=492594.00 loops=1)
+                    Sort Key: sl.group_id, o.lesson_date, sl.pair_no
+                    Sort Method: external merge  Disk: 9656kB
+                    Buffers: shared hit=2206 read=9085, temp read=1207 written=1213
+                    I/O Timings: shared read=0.685, temp read=2.232 write=7.806
+                    ->  Hash Join  (cost=3125.31..40209.41 rows=477513 width=10) (actual time=56.401..199.630 rows=492594.00 loops=1)
+                          Hash Cond: (o.slot_id = sl.id)
+                          Buffers: shared hit=2197 read=9085
+                          I/O Timings: shared read=0.685
+                          ->  Seq Scan on lesson_occurrence o  (cost=0.00..35412.72 rows=636686 width=8) (actual time=32.208..84.471 rows=644528.00 loops=1)
+                                Filter: ((lesson_date >= '2020-09-01'::date) AND (lesson_date < '2026-07-01'::date) AND (status <> 'cancelled'::lesson_status))
+                                Rows Removed by Filter: 795456
+                                Buffers: shared hit=1128 read=9085
+                                I/O Timings: shared read=0.685
+                          ->  Hash  (cost=2244.04..2244.04 rows=70502 width=10) (actual time=23.573..23.575 rows=71344.00 loops=1)
+                                Buckets: 131072  Batches: 1  Memory Usage: 4090kB
+                                Buffers: shared hit=1069
+                                ->  Seq Scan on schedule_slot sl  (cost=0.00..2244.04 rows=70502 width=10) (actual time=0.060..11.818 rows=71344.00 loops=1)
+                                      Filter: (subgroups @> 1)
+                                      Rows Removed by Filter: 22659
+                                      Buffers: shared hit=1069
+Settings: effective_cache_size = '1GB', random_page_cost = '1.1', search_path = 'timetable, ext, public'
+Planning:
+  Buffers: shared hit=340
+Planning Time: 1.177 ms
+JIT:
+  Functions: 24
+  Options: Inlining false, Optimization false, Expressions true, Deforming true
+  Timing: Generation 0.772 ms (Deform 0.297 ms), Inlining 0.000 ms, Optimization 0.375 ms, Emission 8.996 ms, Total 10.143 ms
+Execution Time: 556.331 ms

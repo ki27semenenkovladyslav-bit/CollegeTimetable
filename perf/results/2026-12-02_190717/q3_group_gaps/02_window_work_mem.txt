@@ -1,0 +1,46 @@
+Aggregate  (cost=39332.43..39332.44 rows=1 width=24) (actual time=77.983..79.783 rows=1.00 loops=1)
+  Buffers: shared hit=4559 read=6829
+  I/O Timings: shared read=0.754
+  ->  Subquery Scan on ordered  (cost=26667.00..38993.34 rows=27127 width=8) (actual time=44.836..79.444 rows=4329.00 loops=1)
+        Filter: ((ordered.pair_no - ordered.prev_pair) > 1)
+        Rows Removed by Filter: 77809
+        Buffers: shared hit=4559 read=6829
+        I/O Timings: shared read=0.754
+        ->  WindowAgg  (cost=26667.00..37772.64 rows=81380 width=12) (actual time=44.830..75.879 rows=82138.00 loops=1)
+              Window: w1 AS (PARTITION BY sl.group_id, o.lesson_date ORDER BY sl.pair_no)
+              Storage: Memory  Maximum Storage: 17kB
+              Buffers: shared hit=4559 read=6829
+              I/O Timings: shared read=0.754
+              ->  Gather Merge  (cost=26667.00..36145.04 rows=81380 width=10) (actual time=44.820..58.790 rows=82138.00 loops=1)
+                    Workers Planned: 2
+                    Workers Launched: 2
+                    Buffers: shared hit=4559 read=6829
+                    I/O Timings: shared read=0.754
+                    ->  Sort  (cost=25666.98..25751.75 rows=33908 width=10) (actual time=41.732..44.677 rows=27379.33 loops=3)
+                          Sort Key: sl.group_id, o.lesson_date, sl.pair_no
+                          Sort Method: quicksort  Memory: 1647kB
+                          Buffers: shared hit=4559 read=6829
+                          I/O Timings: shared read=0.754
+                          Worker 0:  Sort Method: quicksort  Memory: 1609kB
+                          Worker 1:  Sort Method: quicksort  Memory: 1617kB
+                          ->  Parallel Hash Join  (cost=2285.51..23115.51 rows=33908 width=10) (actual time=26.649..34.751 rows=27379.33 loops=3)
+                                Hash Cond: (o.slot_id = sl.id)
+                                Buffers: shared hit=4509 read=6829
+                                I/O Timings: shared read=0.754
+                                ->  Parallel Seq Scan on lesson_occurrence o  (cost=0.00..20712.88 rows=44617 width=8) (actual time=18.953..23.236 rows=35828.00 loops=3)
+                                      Filter: ((lesson_date >= '2025-09-01'::date) AND (lesson_date < '2026-07-01'::date) AND (status <> 'cancelled'::lesson_status))
+                                      Rows Removed by Filter: 444167
+                                      Buffers: shared hit=3384 read=6829
+                                      I/O Timings: shared read=0.754
+                                ->  Parallel Hash  (cost=1760.20..1760.20 rows=42025 width=10) (actual time=7.207..7.208 rows=23781.33 loops=3)
+                                      Buckets: 131072  Batches: 1  Memory Usage: 4416kB
+                                      Buffers: shared hit=1125
+                                      ->  Parallel Seq Scan on schedule_slot sl  (cost=0.00..1760.20 rows=42025 width=10) (actual time=0.049..3.500 rows=23781.33 loops=3)
+                                            Filter: (subgroups @> 1)
+                                            Rows Removed by Filter: 7553
+                                            Buffers: shared hit=1125
+Settings: effective_cache_size = '1GB', work_mem = '64MB', random_page_cost = '1.1', search_path = 'timetable, ext, public'
+Planning:
+  Buffers: shared hit=340
+Planning Time: 0.697 ms
+Execution Time: 79.993 ms

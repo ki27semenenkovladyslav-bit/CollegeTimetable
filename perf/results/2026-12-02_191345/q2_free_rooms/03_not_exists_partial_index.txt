@@ -1,0 +1,32 @@
+Sort  (cost=1078.92..1078.97 rows=18 width=9) (actual time=0.829..0.831 rows=34.00 loops=1)
+  Sort Key: r.capacity, r.building, r.room_no
+  Sort Method: quicksort  Memory: 26kB
+  Buffers: shared hit=2081
+  ->  Hash Right Anti Join  (cost=7.42..1078.55 rows=18 width=9) (actual time=0.766..0.771 rows=34.00 loops=1)
+        Hash Cond: (s.classroom_id = r.id)
+        Buffers: shared hit=2075
+        ->  Nested Loop  (cost=0.72..1069.30 rows=208 width=2) (actual time=0.431..0.700 rows=203.00 loops=1)
+              Buffers: shared hit=2073
+              ->  Index Only Scan using ix_perf_occurrence_active_date on lesson_occurrence o  (cost=0.43..14.34 rows=669 width=4) (actual time=0.013..0.061 rows=689.00 loops=1)
+                    Index Cond: (lesson_date = '2025-11-12'::date)
+                    Heap Fetches: 0
+                    Index Searches: 1
+                    Buffers: shared hit=6
+              ->  Index Scan using pk_schedule_slot on schedule_slot s  (cost=0.29..1.58 rows=1 width=6) (actual time=0.001..0.001 rows=0.29 loops=689)
+                    Index Cond: (id = o.slot_id)
+                    Filter: (pair_no = 3)
+                    Rows Removed by Filter: 1
+                    Index Searches: 689
+                    Buffers: shared hit=2067
+        ->  Hash  (cost=5.01..5.01 rows=135 width=9) (actual time=0.039..0.040 rows=135.00 loops=1)
+              Buckets: 1024  Batches: 1  Memory Usage: 14kB
+              Buffers: shared hit=2
+              ->  Seq Scan on classroom r  (cost=0.00..5.01 rows=135 width=9) (actual time=0.008..0.024 rows=135.00 loops=1)
+                    Filter: (capacity >= 30)
+                    Rows Removed by Filter: 106
+                    Buffers: shared hit=2
+Settings: effective_cache_size = '1GB', random_page_cost = '1.1', search_path = 'timetable, ext, public'
+Planning:
+  Buffers: shared hit=498
+Planning Time: 0.873 ms
+Execution Time: 0.897 ms

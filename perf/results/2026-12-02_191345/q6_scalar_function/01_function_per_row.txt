@@ -1,0 +1,32 @@
+Sort  (cost=2143.78..2145.08 rows=521 width=12) (actual time=60.194..60.207 rows=333.00 loops=1)
+  Sort Key: (sum(fn_slot_hours((sl.semester_id)::integer, sl.weeks))) DESC, sl.teacher_id
+  Sort Method: quicksort  Memory: 35kB
+  Buffers: shared hit=29160
+  ->  HashAggregate  (cost=2115.06..2120.27 rows=521 width=12) (actual time=60.026..60.091 rows=333.00 loops=1)
+        Group Key: sl.teacher_id
+        Batches: 1  Memory Usage: 57kB
+        Buffers: shared hit=29154
+        ->  Nested Loop  (cost=1.46..253.07 rows=7231 width=20) (actual time=0.433..2.803 rows=7231.00 loops=1)
+              Buffers: shared hit=139
+              ->  Hash Join  (cost=1.18..2.53 rows=2 width=2) (actual time=0.026..0.039 rows=2.00 loops=1)
+                    Hash Cond: (s.academic_year_id = y.id)
+                    Buffers: shared hit=2
+                    ->  Seq Scan on semester s  (cost=0.00..1.26 rows=26 width=4) (actual time=0.005..0.010 rows=26.00 loops=1)
+                          Buffers: shared hit=1
+                    ->  Hash  (cost=1.16..1.16 rows=1 width=2) (actual time=0.009..0.010 rows=1.00 loops=1)
+                          Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                          Buffers: shared hit=1
+                          ->  Seq Scan on academic_year y  (cost=0.00..1.16 rows=1 width=2) (actual time=0.006..0.006 rows=1.00 loops=1)
+                                Filter: (start_year = 2025)
+                                Rows Removed by Filter: 12
+                                Buffers: shared hit=1
+              ->  Index Only Scan using ex_slot_teacher on schedule_slot sl  (cost=0.28..89.11 rows=3616 width=20) (actual time=0.211..1.110 rows=3615.50 loops=2)
+                    Index Cond: (semester_id = s.id)
+                    Heap Fetches: 0
+                    Index Searches: 2
+                    Buffers: shared hit=137
+Settings: effective_cache_size = '1GB', random_page_cost = '1.1', search_path = 'timetable, ext, public'
+Planning:
+  Buffers: shared hit=525
+Planning Time: 1.007 ms
+Execution Time: 60.360 ms

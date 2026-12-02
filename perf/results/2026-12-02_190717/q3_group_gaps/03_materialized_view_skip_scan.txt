@@ -1,0 +1,22 @@
+Aggregate  (cost=6729.61..6729.62 rows=1 width=24) (actual time=40.667..40.669 rows=1.00 loops=1)
+  Buffers: shared hit=3452
+  ->  Subquery Scan on ordered  (cost=0.43..6403.18 rows=26114 width=8) (actual time=1.227..40.309 rows=4329.00 loops=1)
+        Filter: ((ordered.pair_no - ordered.prev_pair) > 1)
+        Rows Removed by Filter: 77809
+        Buffers: shared hit=3452
+        ->  WindowAgg  (cost=0.43..5228.07 rows=78341 width=12) (actual time=1.223..36.821 rows=82138.00 loops=1)
+              Window: w1 AS (PARTITION BY mv_group_lessons.group_id, mv_group_lessons.lesson_date ORDER BY mv_group_lessons.pair_no)
+              Storage: Memory  Maximum Storage: 17kB
+              Buffers: shared hit=3452
+              ->  Index Only Scan using ix_perf_mv_group_lessons on mv_group_lessons  (cost=0.43..3661.25 rows=78341 width=10) (actual time=1.210..17.765 rows=82138.00 loops=1)
+                    Index Cond: ((lesson_date >= '2025-09-01'::date) AND (lesson_date < '2026-07-01'::date))
+                    Filter: (subgroups @> 1)
+                    Rows Removed by Filter: 25346
+                    Heap Fetches: 0
+                    Index Searches: 898
+                    Buffers: shared hit=3452
+Settings: effective_cache_size = '1GB', random_page_cost = '1.1', search_path = 'timetable, ext, public'
+Planning:
+  Buffers: shared hit=165
+Planning Time: 0.364 ms
+Execution Time: 40.757 ms

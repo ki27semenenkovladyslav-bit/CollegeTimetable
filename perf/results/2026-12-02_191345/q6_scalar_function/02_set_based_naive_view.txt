@@ -1,0 +1,58 @@
+Sort  (cost=45.01..45.01 rows=1 width=12) (actual time=141.953..141.966 rows=333.00 loops=1)
+  Sort Key: (sum((((InitPlan 1).col1 * (count(*))::integer)))) DESC, sl.teacher_id
+  Sort Method: quicksort  Memory: 35kB
+  Buffers: shared hit=379197
+  ->  GroupAggregate  (cost=44.98..45.00 rows=1 width=12) (actual time=141.191..141.869 rows=333.00 loops=1)
+        Group Key: sl.teacher_id
+        Buffers: shared hit=379191
+        ->  Sort  (cost=44.98..44.98 rows=1 width=8) (actual time=141.183..141.427 rows=7231.00 loops=1)
+              Sort Key: sl.teacher_id
+              Sort Method: quicksort  Memory: 362kB
+              Buffers: shared hit=379191
+              ->  Nested Loop  (cost=43.49..44.97 rows=1 width=8) (actual time=118.930..140.052 rows=7231.00 loops=1)
+                    Buffers: shared hit=379191
+                    ->  Nested Loop  (cost=43.35..44.54 rows=1 width=10) (actual time=0.948..92.678 rows=94003.00 loops=1)
+                          Buffers: shared hit=191185
+                          ->  Nested Loop  (cost=43.22..44.38 rows=1 width=12) (actual time=0.936..44.550 rows=94003.00 loops=1)
+                                Buffers: shared hit=3179
+                                ->  GroupAggregate  (cost=42.94..42.96 rows=1 width=38) (actual time=0.510..0.816 rows=78.00 loops=1)
+                                      Group Key: w.semester_id, "*VALUES*".column1
+                                      Buffers: shared hit=10
+                                      InitPlan 1
+                                        ->  Seq Scan on policy  (cost=0.00..1.01 rows=1 width=2) (actual time=0.008..0.009 rows=1.00 loops=1)
+                                              Buffers: shared hit=1
+                                      ->  Sort  (cost=41.93..41.93 rows=1 width=34) (actual time=0.497..0.568 rows=832.00 loops=1)
+                                            Sort Key: w.semester_id, "*VALUES*".column1
+                                            Sort Method: quicksort  Memory: 51kB
+                                            Buffers: shared hit=9
+                                            ->  Nested Loop  (cost=0.00..41.92 rows=1 width=34) (actual time=0.021..0.237 rows=832.00 loops=1)
+                                                  Join Filter: ("*VALUES*".column1 @> (((2 - ((w.week_no)::integer % 2)))::smallint)::integer)
+                                                  Rows Removed by Join Filter: 416
+                                                  Buffers: shared hit=3
+                                                  ->  Seq Scan on study_week w  (cost=0.00..7.55 rows=416 width=4) (actual time=0.012..0.038 rows=416.00 loops=1)
+                                                        Filter: is_teaching
+                                                        Rows Removed by Filter: 39
+                                                        Buffers: shared hit=3
+                                                  ->  Materialize  (cost=0.00..0.05 rows=3 width=32) (actual time=0.000..0.000 rows=3.00 loops=416)
+                                                        Storage: Memory  Maximum Storage: 17kB
+                                                        ->  Values Scan on "*VALUES*"  (cost=0.00..0.04 rows=3 width=32) (actual time=0.001..0.002 rows=3.00 loops=1)
+                                ->  Index Only Scan using ex_slot_teacher on schedule_slot sl  (cost=0.28..1.40 rows=1 width=20) (actual time=0.024..0.487 rows=1205.17 loops=78)
+                                      Index Cond: ((semester_id = w.semester_id) AND (weeks = "*VALUES*".column1))
+                                      Heap Fetches: 0
+                                      Index Searches: 78
+                                      Buffers: shared hit=3169
+                          ->  Index Scan using pk_semester on semester s  (cost=0.14..0.16 rows=1 width=4) (actual time=0.000..0.000 rows=1.00 loops=94003)
+                                Index Cond: (id = sl.semester_id)
+                                Index Searches: 94003
+                                Buffers: shared hit=188006
+                    ->  Index Scan using pk_academic_year on academic_year y  (cost=0.14..0.28 rows=1 width=2) (actual time=0.000..0.000 rows=0.08 loops=94003)
+                          Index Cond: (id = s.academic_year_id)
+                          Filter: (start_year = 2025)
+                          Rows Removed by Filter: 1
+                          Index Searches: 94003
+                          Buffers: shared hit=188006
+Settings: effective_cache_size = '1GB', random_page_cost = '1.1', search_path = 'timetable, ext, public'
+Planning:
+  Buffers: shared hit=424
+Planning Time: 1.386 ms
+Execution Time: 142.199 ms

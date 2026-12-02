@@ -1,0 +1,17 @@
+Sort  (cost=2700.52..2705.72 rows=2080 width=28) (actual time=20.665..20.666 rows=16.00 loops=1)
+  Sort Key: ((date_trunc('week'::text, (lesson_date)::timestamp with time zone))::date)
+  Sort Method: quicksort  Memory: 25kB
+  Buffers: shared hit=458
+  ->  HashAggregate  (cost=2549.48..2585.88 rows=2080 width=28) (actual time=20.633..20.640 rows=16.00 loops=1)
+        Group Key: (date_trunc('week'::text, (lesson_date)::timestamp with time zone))::date
+        Batches: 1  Memory Usage: 97kB
+        Buffers: shared hit=455
+        ->  Index Scan using ix_perf_occurrence_date_btree on lesson_occurrence o  (cost=0.43..1708.80 rows=48039 width=8) (actual time=0.012..15.174 rows=56896.00 loops=1)
+              Index Cond: ((lesson_date >= '2025-09-01'::date) AND (lesson_date < '2025-12-29'::date))
+              Index Searches: 1
+              Buffers: shared hit=455
+Settings: effective_cache_size = '1GB', random_page_cost = '1.1', search_path = 'timetable, ext, public'
+Planning:
+  Buffers: shared hit=164
+Planning Time: 0.456 ms
+Execution Time: 20.777 ms

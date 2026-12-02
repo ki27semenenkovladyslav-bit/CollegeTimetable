@@ -1,0 +1,28 @@
+Sort  (cost=17962.78..17962.95 rows=68 width=9) (actual time=28.622..28.625 rows=34.00 loops=1)
+  Sort Key: r.capacity, r.building, r.room_no
+  Sort Method: quicksort  Memory: 26kB
+  Buffers: shared hit=7679
+  ->  Seq Scan on classroom r  (cost=17955.09..17960.71 rows=68 width=9) (actual time=28.568..28.582 rows=34.00 loops=1)
+        Filter: ((capacity >= 30) AND (NOT (ANY (id = (hashed SubPlan 1).col1))))
+        Rows Removed by Filter: 207
+        Buffers: shared hit=7673
+        SubPlan 1
+          ->  Nested Loop  (cost=0.72..17954.57 rows=208 width=2) (actual time=22.652..28.478 rows=203.00 loops=1)
+                Buffers: shared hit=7671
+                ->  Index Scan using uq_occurrence on lesson_occurrence o  (cost=0.43..16897.89 rows=671 width=4) (actual time=22.509..27.445 rows=689.00 loops=1)
+                      Index Cond: (lesson_date = '2025-11-12'::date)
+                      Filter: (status <> 'cancelled'::lesson_status)
+                      Rows Removed by Filter: 24
+                      Index Searches: 1
+                      Buffers: shared hit=5604
+                ->  Index Scan using pk_schedule_slot on schedule_slot s  (cost=0.29..1.57 rows=1 width=6) (actual time=0.001..0.001 rows=0.29 loops=689)
+                      Index Cond: (id = o.slot_id)
+                      Filter: (pair_no = 3)
+                      Rows Removed by Filter: 1
+                      Index Searches: 689
+                      Buffers: shared hit=2067
+Settings: effective_cache_size = '1GB', random_page_cost = '1.1', search_path = 'timetable, ext, public'
+Planning:
+  Buffers: shared hit=460
+Planning Time: 0.763 ms
+Execution Time: 28.773 ms
