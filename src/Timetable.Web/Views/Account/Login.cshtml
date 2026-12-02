@@ -20,9 +20,36 @@
         </div>
         <button type="submit" class="btn btn-primary">Увійти</button>
     </form>
-    <p class="hint" style="margin-top:24px">
-        Демо-облікові записи: <code>admin</code>, <code>dispatcher</code>, <code>viewer</code>;
-        пароль — <code>TT_WEB_PASSWORD</code> у файлі <code>.env</code>.
-        Пароль перевіряє сама БД (bcrypt, <code>fn_app_login</code>).
-    </p>
+
+    @if (Model.DemoEnabled)
+    {
+        <section class="demo" aria-labelledby="demo-title">
+            <h2 id="demo-title">Швидкий вхід</h2>
+            <p class="hint">
+                Режим розробки: демо-користувачі для кожної ролі.
+                @if (Model.DemoOneClick)
+                {
+                    <text>Вхід в 1 клік — пароль бере сервер і перевіряє БД (<code>fn_app_login</code>).</text>
+                }
+                else
+                {
+                    <text>Клік підставить логін; пароль — <code>TT_WEB_PASSWORD</code> з <code>.env</code>.</text>
+                }
+            </p>
+            <div class="demo-grid">
+                @foreach (var account in DemoOptions.Accounts)
+                {
+                    <form asp-action="Demo" method="post">
+                        <input type="hidden" name="login" value="@account.Login" />
+                        <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+                        <button type="submit" class="demo-btn">
+                            <strong>@account.Label</strong>
+                            <span class="mono">@account.Login</span>
+                            <span>@account.Hint</span>
+                        </button>
+                    </form>
+                }
+            </div>
+        </section>
+    }
 </div>

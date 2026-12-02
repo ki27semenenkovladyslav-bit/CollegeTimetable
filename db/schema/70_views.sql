@@ -214,3 +214,56 @@ SELECT o.id,
 FROM lesson_occurrence o
 JOIN schedule_slot sl ON sl.id = o.slot_id;
 COMMENT ON VIEW v_occurrence IS 'Журнал занять: запланований і фактичний викладач';
+
+-- Заняття журналу в людиночитаному вигляді: тиждень студента й викладача, журнал диспетчера.
+-- Публічне представлення: без приміток (note) і без годин навантаження.
+CREATE VIEW v_lesson AS
+SELECT o.id,
+       o.lesson_date,
+       o.status,
+       fn_status_name(o.status)  AS status_name,
+       t.slot_id,
+       t.semester_id,
+       t.day_of_week,
+       t.pair_no,
+       t.starts_at,
+       t.ends_at,
+       t.week_kind,
+       t.group_id,
+       t.group_code,
+       t.subgroup_no,
+       t.discipline_id,
+       t.discipline,
+       t.discipline_short,
+       t.lesson_type_code,
+       t.lesson_type,
+       t.teacher_id,
+       t.teacher,
+       o.substitute_teacher_id,
+       st.short_name             AS substitute,
+       t.classroom_id,
+       t.classroom
+FROM lesson_occurrence o
+JOIN v_timetable t   ON t.slot_id = o.slot_id
+LEFT JOIN teacher st ON st.id = o.substitute_teacher_id;
+COMMENT ON VIEW v_lesson IS 'Заняття журналу: дата, пара, група, дисципліна, викладач і замінювач, аудиторія, статус (без приміток)';
+
+-- Дисципліни групи в семестрі з викладачами — БЕЗ годин (публічне: студенти не бачать навантаження)
+CREATE VIEW v_group_discipline AS
+SELECT w.semester_id,
+       w.group_id,
+       w.subgroup_no,
+       ci.discipline_id,
+       d.name          AS discipline,
+       lt.id           AS lesson_type_id,
+       lt.code         AS lesson_type_code,
+       lt.name         AS lesson_type,
+       w.teacher_id,
+       t.short_name    AS teacher,
+       t.full_name     AS teacher_full_name
+FROM workload_assignment w
+JOIN curriculum_item ci ON ci.id = w.curriculum_item_id
+JOIN discipline d       ON d.id = ci.discipline_id
+JOIN lesson_type lt     ON lt.id = ci.lesson_type_id
+JOIN teacher t          ON t.id = w.teacher_id;
+COMMENT ON VIEW v_group_discipline IS 'Дисципліни групи в семестрі: вид заняття, підгрупа, викладач (без годин)';

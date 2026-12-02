@@ -1,7 +1,7 @@
 @model TeacherIndexModel
 @{
     ViewData["Title"] = "Викладачі";
-    var canEdit = User.CanEditReference();
+    var canEdit = User.IsAdmin();
 }
 <div class="page-head">
     <div>

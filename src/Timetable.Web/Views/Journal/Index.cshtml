@@ -1,0 +1,138 @@
+@model JournalPageModel
+@{
+    ViewData["Title"] = "Журнал занять";
+    var date = WeekView.Iso(Model.Date);
+    string ModeLabel(GridMode m) => m == GridMode.Teacher ? "Викладач" : "Група";
+}
+<div class="page-head">
+    <div>
+        <h1>Журнал занять</h1>
+        <p class="subtitle">Проведено, скасовано, заміни. Дату, звільнення викладача й зайнятість замінювача перевіряє тригер БД (TT040–TT042).</p>
+    </div>
+</div>
+
+<form method="get" class="toolbar">
+    <div>
+        <label for="date">Дата</label>
+        <input type="date" id="date" name="date" value="@date" onchange="this.form.submit()" />
+    </div>
+    <div>
+        <label for="mode">Журнал для</label>
+        <select id="mode" name="mode" onchange="this.form.id.value='';this.form.submit()">
+            @foreach (var m in new[] { GridMode.Group, GridMode.Teacher }) { <option value="@m" selected="@(m == Model.Mode)">@ModeLabel(m)</option> }
+        </select>
+    </div>
+    <div>
+        <label for="id">@ModeLabel(Model.Mode)</label>
+        <select id="id" name="id" onchange="this.form.submit()">
+            @foreach (var e in Model.Entities) { <option value="@e.Id" selected="@(e.Id == Model.EntityId)">@e.Name</option> }
+        </select>
+    </div>
+</form>
+
+<div class="week-nav">
+    <a class="btn btn-sm" asp-action="Index" asp-route-date="@WeekView.Iso(Model.PrevDay)" asp-route-mode="@Model.Mode" asp-route-id="@Model.EntityId">← День</a>
+    <div class="week-label">
+        <strong>@WeekView.DayNames[(int)Model.Date.DayOfWeek], @Model.Date.ToString("dd.MM.yyyy")</strong>
+        @if (Model.Week is { } w)
+        {
+            <span class="muted">@w.WeekNo-й тиждень семестру · @w.ParityName@(w.IsTeaching ? "" : " · ненавчальний")</span>
+        }
+    </div>
+    <a class="btn btn-sm" asp-action="Index" asp-route-date="@WeekView.Iso(Model.NextDay)" asp-route-mode="@Model.Mode" asp-route-id="@Model.EntityId">День →</a>
+    @if (Model.Date != Model.Today)
+    {
+        <a asp-action="Index" asp-route-mode="@Model.Mode" asp-route-id="@Model.EntityId">Сьогодні</a>
+    }
+</div>
+
+@if (Model.Lessons.Count == 0)
+{
+    <p class="muted empty">Занять цього дня немає.</p>
+}
+else
+{
+    <div class="table-wrap">
+    <table>
+        <thead>
+        <tr>
+            <th>Пара</th><th>@(Model.Mode == GridMode.Teacher ? "Група" : "Викладач")</th><th>Дисципліна</th>
+            <th>Аудиторія</th><th>Статус</th><th class="actions"></th>
+        </tr>
+        </thead>
+        <tbody>
+        @foreach (var l in Model.Lessons)
+        {
+            <tr class="@(l.Status == LessonStatuses.Cancelled ? "row-cancelled" : "")">
+                <td class="nowrap">@l.PairNo · @l.StartsAt.ToString("HH:mm")</td>
+                <td class="nowrap">@(Model.Mode == GridMode.Teacher ? l.GroupLabel : $"{l.Teacher}{(l.SubgroupNo is null ? "" : $" (пг{l.SubgroupNo})")}")</td>
+                <td>@l.Discipline <span class="muted">· @l.LessonType</span></td>
+                <td class="nowrap">@l.Classroom</td>
+                <td class="nowrap">
+                    @switch (l.Status)
+                    {
+                        case LessonStatuses.Conducted: <span class="badge badge-ok">проведено</span> break;
+                        case LessonStatuses.Cancelled: <span class="badge badge-danger">скасовано</span> break;
+                        case LessonStatuses.Replaced: <span class="badge badge-warn">заміна: @l.Substitute</span> break;
+                        default: <span class="badge">заплановано</span> break;
+                    }
+                    @if (!string.IsNullOrEmpty(l.Note)) { <div class="hint">@l.Note</div> }
+                </td>
+                <td class="actions">
+                    @if (l.Status != LessonStatuses.Conducted && l.LessonDate <= Model.Today)
+                    {
+                        <form asp-action="SetStatus" method="post" class="inline">
+                            <input type="hidden" name="lessonId" value="@l.Id" />
+                            <input type="hidden" name="status" value="@LessonStatuses.Conducted" />
+                            <input type="hidden" name="date" value="@date" />
+                            <input type="hidden" name="mode" value="@Model.Mode" />
+                            <input type="hidden" name="id" value="@Model.EntityId" />
+                            <button type="submit" class="btn btn-sm">Проведено</button>
+                        </form>
+                    }
+                    @if (l.Status != LessonStatuses.Cancelled)
+                    {
+                        <form asp-action="SetStatus" method="post" class="inline" data-confirm="Скасувати заняття?">
+                            <input type="hidden" name="lessonId" value="@l.Id" />
+                            <input type="hidden" name="status" value="@LessonStatuses.Cancelled" />
+                            <input type="hidden" name="date" value="@date" />
+                            <input type="hidden" name="mode" value="@Model.Mode" />
+                            <input type="hidden" name="id" value="@Model.EntityId" />
+                            <button type="submit" class="btn btn-sm btn-danger">Скасувати</button>
+                        </form>
+                    }
+                    @if (l.LessonDate <= Model.Today)
+                    {
+                        <details class="replace" data-candidates-url="@Url.Action("Candidates", new { id = l.Id })">
+                            <summary class="btn btn-sm">Заміна…</summary>
+                            <form asp-action="SetStatus" method="post" class="replace-form">
+                                <input type="hidden" name="lessonId" value="@l.Id" />
+                                <input type="hidden" name="status" value="@LessonStatuses.Replaced" />
+                                <input type="hidden" name="date" value="@date" />
+                                <input type="hidden" name="mode" value="@Model.Mode" />
+                                <input type="hidden" name="id" value="@Model.EntityId" />
+                                <select name="substituteId" required><option value="">завантаження…</option></select>
+                                <button type="submit" class="btn btn-sm btn-primary">Призначити</button>
+                            </form>
+                        </details>
+                    }
+                    @if (l.Status != LessonStatuses.Planned)
+                    {
+                        <form asp-action="SetStatus" method="post" class="inline">
+                            <input type="hidden" name="lessonId" value="@l.Id" />
+                            <input type="hidden" name="status" value="@LessonStatuses.Planned" />
+                            <input type="hidden" name="date" value="@date" />
+                            <input type="hidden" name="mode" value="@Model.Mode" />
+                            <input type="hidden" name="id" value="@Model.EntityId" />
+                            <button type="submit" class="btn-link small">скинути</button>
+                        </form>
+                    }
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+    </div>
+    <p class="hint">Заміну можна призначити лише на заняття, дата якого настала (правило TT042). Список замінювачів —
+        <code>fn_substitute_candidates</code>: працюють на дату, без власної пари й іншої заміни в цей час; спершу — з тієї самої комісії.</p>
+}

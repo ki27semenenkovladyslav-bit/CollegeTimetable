@@ -18,6 +18,7 @@ SET client_min_messages = error;
 \ir 50_journal_tests.sql
 \ir 60_security_tests.sql
 \ir 70_app_tests.sql
+\ir 80_roles_tests.sql
 
 \pset pager off
 \pset format aligned

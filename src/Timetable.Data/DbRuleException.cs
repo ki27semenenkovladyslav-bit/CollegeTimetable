@@ -54,6 +54,11 @@ public static class DbErrorTranslator
         ["fk_commission_head"] = "Викладач є головою циклової комісії: спершу призначте іншого голову.",
         ["fk_occurrence_slot"] = "Слот має історію занять у журналі (проведені, скасовані, заміни) — видалити його не можна.",
         ["fk_wa_subgroup"] = "Підгрупу використовує педнавантаження — спершу змініть розподіл.",
+        ["uq_app_user_login"] = "Користувач із таким логіном уже існує.",
+        ["uq_app_user_teacher"] = "Для цього викладача вже є обліковий запис.",
+        ["ck_app_user_login"] = "Логін — 3–32 символи: латинські літери в нижньому регістрі, цифри, крапка, дефіс чи підкреслення; починається з літери.",
+        ["ck_app_user_binding"] = "Для ролі «викладач» оберіть викладача, для ролі «студент» — групу; іншим ролям прив'язка не потрібна.",
+        ["ck_occurrence_substitute"] = "Для статусу «заміна» оберіть викладача, який проведе заняття.",
     };
 
     public static DbRuleException Translate(PostgresException e)
@@ -78,6 +83,8 @@ public static class DbErrorTranslator
                 PostgresErrorCodes.ForeignKeyViolation => "Посилання на запис, якого не існує.",
                 PostgresErrorCodes.CheckViolation => "Значення порушує правило перевірки.",
                 PostgresErrorCodes.NotNullViolation => $"Не заповнено обов'язкове поле ({e.ColumnName}).",
+                PostgresErrorCodes.InsufficientPrivilege when e.MessageText.Contains("row-level security")
+                    => "Змінювати можна лише власні заняття і лише на «проведено» або «скасовано» (політика RLS).",
                 PostgresErrorCodes.InsufficientPrivilege => "Недостатньо прав у базі даних для цієї дії.",
                 PostgresErrorCodes.StringDataRightTruncation => "Значення задовге.",
                 PostgresErrorCodes.InvalidTextRepresentation or PostgresErrorCodes.InvalidDatetimeFormat

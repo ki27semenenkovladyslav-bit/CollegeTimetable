@@ -31,6 +31,8 @@
 | `TT050`  | `rule_subgroups_sum`              | `subgroup`             | Сума студентів підгруп ≠ кількості студентів групи (відкладена) |
 | `TT051`  | `rule_classroom_in_use`           | `classroom`            | Зміна місткості / типу ламає поточний розклад |
 | `TT052`  | `rule_group_fits_rooms`           | `study_group`          | Нова чисельність групи не вміщується в аудиторії розкладу (відкладена) |
+| `TT060`  | `rule_password_length`            | `app_user`             | Пароль коротший за 8 символів (функції керування обліковими записами) |
+| `TT061`  | `rule_last_admin`                 | `app_user`             | Блокування, пониження чи видалення останнього активного адміністратора |
 
 Попередження (не помилка): перевищення норми ставки `rate × 720` год — `RAISE WARNING`
 у `fn_trg_workload_check`; статус видно також у `v_teacher_load.load_status`.
@@ -40,7 +42,8 @@
 | SQLSTATE | Значення | Приклад обмеження |
 |----------|----------|-------------------|
 | `23P01`  | exclusion_violation — конфлікт у розкладі | `ex_slot_teacher`, `ex_slot_group`, `ex_slot_classroom` |
-| `23505`  | unique_violation | `uq_curriculum_item`, `uq_workload` |
+| `23505`  | unique_violation | `uq_curriculum_item`, `uq_workload`, `uq_app_user_login`, `uq_app_user_teacher` |
 | `23503`  | foreign_key_violation | `fk_commission_head`, `fk_wa_subgroup`, `fk_occurrence_slot` |
-| `23514`  | check_violation (у т. ч. домени) | `ck_person_name`, `ck_teacher_rate`, `ck_occurrence_substitute` |
+| `23514`  | check_violation (у т. ч. домени) | `ck_person_name`, `ck_teacher_rate`, `ck_occurrence_substitute`, `ck_app_user_binding` |
 | `42501`  | insufficient_privilege | спроба змінити дані без потрібної ролі |
+| `42501`  | insufficient_privilege (RLS) | `new row violates row-level security policy` — викладач ставить статус, відмінний від «проведено» / «скасовано» (`p_occurrence_teacher_own`) |

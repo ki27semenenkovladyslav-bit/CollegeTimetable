@@ -457,8 +457,12 @@ CREATE TRIGGER trg_slot_check
 -- Журнал занять: STATEMENT-level тригери з transition tables.
 -- Масова вставка (генерація семестру — десятки тисяч рядків) перевіряється
 -- ОДНИМ множинним запитом замість тисяч викликів рядкового тригера.
+-- SECURITY DEFINER: перевірка має бачити ВСІ заняття й дати роботи викладачів, навіть
+-- коли зміну робить викладач (tt_teacher не читає teacher.hired_on, а RLS на
+-- lesson_occurrence не повинна приховувати від перевірки чужі заміни).
 -- ---------------------------------------------------------------------
-CREATE FUNCTION fn_trg_occurrence_validate() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE FUNCTION fn_trg_occurrence_validate() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = timetable, ext, pg_temp AS $$
 DECLARE
     v_bad record;
 BEGIN
@@ -599,3 +603,8 @@ CREATE TRIGGER trg_slot_audit_upd AFTER UPDATE ON schedule_slot
     REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION fn_trg_audit();
 CREATE TRIGGER trg_slot_audit_del AFTER DELETE ON schedule_slot
     REFERENCING OLD TABLE AS old_rows FOR EACH STATEMENT EXECUTE FUNCTION fn_trg_audit();
+
+-- Журнал занять: аудит лише змін (статус, заміна) — хто й коли позначив заняття.
+-- Вставки не аудіюються: генерація семестру створює десятки тисяч запланованих занять.
+CREATE TRIGGER trg_occurrence_audit_upd AFTER UPDATE ON lesson_occurrence
+    REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION fn_trg_audit();

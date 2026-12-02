@@ -1,0 +1,54 @@
+@model UsersPageModel
+@{
+    ViewData["Title"] = "Користувачі";
+}
+<div class="page-head">
+    <div>
+        <h1>Користувачі</h1>
+        <p class="subtitle">Облікових записів: @Model.Rows.Count. Хеш пароля не читає жодна роль — паролі задає й перевіряє БД (bcrypt).</p>
+    </div>
+    <a class="btn btn-primary" asp-action="Create">Новий користувач</a>
+</div>
+
+<div class="table-wrap">
+<table>
+    <thead>
+    <tr><th>Логін</th><th>Ім'я</th><th>Роль</th><th>Прив'язка</th><th>Статус</th><th>Останній вхід</th><th class="actions"></th></tr>
+    </thead>
+    <tbody>
+    @foreach (var u in Model.Rows)
+    {
+        var self = u.Id == Model.CurrentUserId;
+        <tr class="@(u.IsActive ? "" : "row-muted")">
+            <td class="nowrap mono">@u.Login@(self ? " (ви)" : "")</td>
+            <td>@u.DisplayName</td>
+            <td class="nowrap">@u.AppRole.ToDisplayName()</td>
+            <td class="nowrap">@u.Binding</td>
+            <td>
+                @if (u.IsActive) { <span class="badge badge-ok">активний</span> }
+                else { <span class="badge badge-danger">заблоковано</span> }
+            </td>
+            <td class="nowrap small">@(u.LastLoginAt?.ToLocalTime().ToString("dd.MM.yyyy HH:mm") ?? "—")</td>
+            <td class="actions">
+                <a asp-action="Edit" asp-route-id="@u.Id">змінити</a>
+                @if (!self)
+                {
+                    <form asp-action="SetActive" method="post" class="inline"
+                          data-confirm="@(u.IsActive ? $"Заблокувати «{u.Login}»? Користувача буде виведено із системи." : $"Розблокувати «{u.Login}»?")">
+                        <input type="hidden" name="id" value="@u.Id" />
+                        <input type="hidden" name="active" value="@(u.IsActive ? "false" : "true")" />
+                        <button type="submit" class="btn-link @(u.IsActive ? "btn-danger" : "")">@(u.IsActive ? "заблокувати" : "розблокувати")</button>
+                    </form>
+                }
+                <form asp-action="ResetPassword" method="post" class="inline" data-confirm="Скинути пароль «@u.Login»? Буде згенеровано новий.">
+                    <input type="hidden" name="id" value="@u.Id" />
+                    <button type="submit" class="btn-link">скинути пароль</button>
+                </form>
+            </td>
+        </tr>
+    }
+    </tbody>
+</table>
+</div>
+<p class="hint">Блокування й зміна ролі діють одразу: сесія користувача звіряється з БД на кожному запиті (<code>fn_app_session</code>).
+    Останнього активного адміністратора заблокувати чи понизити не можна (правило БД <code>TT061</code>).</p>

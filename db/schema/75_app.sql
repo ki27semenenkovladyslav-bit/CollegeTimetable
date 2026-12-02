@@ -7,8 +7,9 @@
 -- Облікові записи застосунку. Пароль зберігається як bcrypt-хеш (pgcrypto)
 -- і перевіряється всередині БД; колонку з хешем не читає жодна роль застосунку
 -- (колонкові права — див. 80_security.sql).
+-- Кожній ролі відповідає групова роль БД: viewer → tt_viewer, …, admin → tt_admin.
 -- ---------------------------------------------------------------------
-CREATE TYPE app_role AS ENUM ('viewer', 'dispatcher', 'admin');
+CREATE TYPE app_role AS ENUM ('viewer', 'student', 'teacher', 'dispatcher', 'admin');
 COMMENT ON TYPE app_role IS 'Роль користувача вебзастосунку (відповідає груповій ролі БД tt_<роль>)';
 
 CREATE TABLE app_user (
@@ -16,21 +17,80 @@ CREATE TABLE app_user (
     login          text          NOT NULL,
     display_name   nonempty_text NOT NULL,
     role           app_role      NOT NULL DEFAULT 'viewer',
+    teacher_id     integer,
+    group_id       integer,
     password_hash  text          NOT NULL,
     is_active      boolean       NOT NULL DEFAULT true,
     created_at     timestamptz   NOT NULL DEFAULT now(),
     last_login_at  timestamptz,
     CONSTRAINT pk_app_user PRIMARY KEY (id),
     CONSTRAINT uq_app_user_login UNIQUE (login),
+    -- один обліковий запис на викладача (NULL-и не конфліктують)
+    CONSTRAINT uq_app_user_teacher UNIQUE (teacher_id),
+    CONSTRAINT fk_app_user_teacher FOREIGN KEY (teacher_id) REFERENCES teacher     ON DELETE SET NULL,
+    CONSTRAINT fk_app_user_group   FOREIGN KEY (group_id)   REFERENCES study_group ON DELETE SET NULL,
     CONSTRAINT ck_app_user_login CHECK (login ~ '^[a-z][a-z0-9._-]{2,31}$'),
-    CONSTRAINT ck_app_user_hash  CHECK (password_hash ~ '^\$2[abxy]\$')
+    CONSTRAINT ck_app_user_hash  CHECK (password_hash ~ '^\$2[abxy]\$'),
+    -- прив'язка до особи: викладач → teacher_id, студент → group_id, інші ролі — без прив'язки
+    CONSTRAINT ck_app_user_binding CHECK (
+        CASE role
+            WHEN 'teacher' THEN teacher_id IS NOT NULL AND group_id IS NULL
+            WHEN 'student' THEN group_id IS NOT NULL AND teacher_id IS NULL
+            ELSE teacher_id IS NULL AND group_id IS NULL
+        END)
 );
+CREATE INDEX ix_app_user_group ON app_user (group_id) WHERE group_id IS NOT NULL;
 COMMENT ON TABLE  app_user IS 'Користувачі вебзастосунку';
 COMMENT ON COLUMN app_user.password_hash IS 'bcrypt (pgcrypto crypt/gen_salt(''bf'')); недоступний для читання ролям застосунку';
+COMMENT ON COLUMN app_user.teacher_id IS 'Викладач, від імені якого працює обліковий запис ролі teacher';
+COMMENT ON COLUMN app_user.group_id   IS 'Група студента (роль student)';
+
+-- ON DELETE SET NULL і CHECK ck_app_user_binding узгоджує тригер: обліковий запис, що втратив
+-- прив'язку (видалено викладача чи групу), стає «переглядачем» і блокується, а не ламає видалення.
+CREATE FUNCTION fn_trg_app_user_unbound() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF (NEW.role = 'teacher' AND OLD.teacher_id IS NOT NULL AND NEW.teacher_id IS NULL)
+       OR (NEW.role = 'student' AND OLD.group_id IS NOT NULL AND NEW.group_id IS NULL) THEN
+        RAISE WARNING 'Обліковий запис «%» втратив прив''язку до викладача чи групи: роль змінено на «переглядач», вхід заблоковано',
+            NEW.login;
+        NEW.role      := 'viewer';
+        NEW.is_active := false;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+CREATE TRIGGER trg_app_user_unbound
+    BEFORE UPDATE OF teacher_id, group_id ON app_user
+    FOR EACH ROW EXECUTE FUNCTION fn_trg_app_user_unbound();
+
+-- Має залишитися хоча б один активний адміністратор (зміна ролі, блокування, видалення).
+-- Рекомендаційне блокування серіалізує конкурентні зміни: інакше два адміністратори могли б
+-- одночасно заблокувати один одного (кожна транзакція бачила б іншого ще активним).
+CREATE FUNCTION fn_trg_app_user_last_admin() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM old_rows WHERE role = 'admin' AND is_active) THEN
+        RETURN NULL;
+    END IF;
+    PERFORM pg_advisory_xact_lock(hashtext('timetable.app_user.admins'));
+    IF NOT EXISTS (SELECT 1 FROM app_user WHERE role = 'admin' AND is_active) THEN
+        RAISE EXCEPTION 'Має залишитися хоча б один активний адміністратор'
+            USING ERRCODE = 'TT061', CONSTRAINT = 'rule_last_admin', TABLE = 'app_user';
+    END IF;
+    RETURN NULL;
+END;
+$$;
+CREATE TRIGGER trg_app_user_last_admin_upd
+    AFTER UPDATE ON app_user
+    REFERENCING OLD TABLE AS old_rows
+    FOR EACH STATEMENT EXECUTE FUNCTION fn_trg_app_user_last_admin();
+CREATE TRIGGER trg_app_user_last_admin_del
+    AFTER DELETE ON app_user
+    REFERENCING OLD TABLE AS old_rows
+    FOR EACH STATEMENT EXECUTE FUNCTION fn_trg_app_user_last_admin();
 
 -- Автентифікація: повертає користувача лише при правильному паролі; хеш назовні не віддається
 CREATE FUNCTION fn_app_login(p_login text, p_password text)
-RETURNS TABLE (id integer, login text, display_name text, role text)
+RETURNS TABLE (id integer, login text, display_name text, role text, teacher_id integer, group_id integer)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = timetable, ext, pg_temp AS $$
 BEGIN
     RETURN QUERY
@@ -40,31 +100,123 @@ BEGIN
         WHERE a.login = lower(btrim(p_login))
           AND a.is_active
           AND a.password_hash = crypt(p_password, a.password_hash)
-        RETURNING a.id, a.login, a.display_name::text, a.role::text
+        RETURNING a.id, a.login, a.display_name::text, a.role::text, a.teacher_id, a.group_id
     )
-    SELECT u.id, u.login, u.display_name, u.role FROM u;
+    SELECT u.id, u.login, u.display_name, u.role, u.teacher_id, u.group_id FROM u;
 END;
 $$;
 
--- Створення / зміна пароля користувача (лише для адміністратора)
-CREATE FUNCTION fn_app_upsert_user(p_login text, p_display_name text, p_role app_role, p_password text)
-RETURNS integer
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = timetable, ext, pg_temp AS $$
-DECLARE
-    v_id integer;
+-- Поточний стан облікового запису (перевірка cookie на кожному запиті): роль і прив'язка
+-- беруться з БД, тож зміна ролі чи блокування діють одразу, а не після закінчення сесії.
+CREATE FUNCTION fn_app_session(p_login text)
+RETURNS TABLE (id integer, login text, display_name text, role text, teacher_id integer, group_id integer)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = timetable, ext, pg_temp AS $$
+    SELECT a.id, a.login, a.display_name::text, a.role::text, a.teacher_id, a.group_id
+    FROM app_user a
+    WHERE a.login = lower(btrim(p_login)) AND a.is_active
+$$;
+
+-- Ідентичність користувача застосунку в транзакції: застосунок на початку кожної транзакції
+-- виконує SET LOCAL ROLE tt_<роль> і set_config('timetable.app_user', <логін>, true).
+-- Функції повертають прив'язку активного облікового запису відповідної ролі (інакше NULL).
+-- Їх використовують політика RLS журналу і представлення v_my_*: навіть якщо код застосунку
+-- забуде відфільтрувати дані, БД не віддасть і не змінить чужого.
+CREATE FUNCTION fn_app_teacher_id() RETURNS integer
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = timetable, ext, pg_temp AS $$
+    SELECT a.teacher_id
+    FROM app_user a
+    WHERE a.login = nullif(current_setting('timetable.app_user', true), '')
+      AND a.is_active AND a.role = 'teacher'
+$$;
+
+CREATE FUNCTION fn_app_group_id() RETURNS integer
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = timetable, ext, pg_temp AS $$
+    SELECT a.group_id
+    FROM app_user a
+    WHERE a.login = nullif(current_setting('timetable.app_user', true), '')
+      AND a.is_active AND a.role = 'student'
+$$;
+
+-- Правило довжини пароля, спільне для функцій керування обліковими записами
+CREATE FUNCTION fn_app_check_password(p_password text) RETURNS void
+LANGUAGE plpgsql IMMUTABLE AS $$
 BEGIN
     IF p_password IS NULL OR length(p_password) < 8 THEN
         RAISE EXCEPTION 'Пароль має містити щонайменше 8 символів'
             USING ERRCODE = 'TT060', CONSTRAINT = 'rule_password_length', TABLE = 'app_user';
     END IF;
-    INSERT INTO app_user (login, display_name, role, password_hash)
-    VALUES (lower(btrim(p_login)), p_display_name, p_role, crypt(p_password, gen_salt('bf', 10)))
+END;
+$$;
+
+-- Ім'я для показу за замовчуванням: ПІБ викладача або «Студент групи …»
+CREATE FUNCTION fn_app_default_name(p_role app_role, p_teacher_id integer, p_group_id integer) RETURNS text
+LANGUAGE sql STABLE AS $$
+    SELECT CASE p_role
+               WHEN 'teacher' THEN (SELECT t.full_name::text FROM teacher t WHERE t.id = p_teacher_id)
+               WHEN 'student' THEN (SELECT 'Студент групи ' || gy.group_code
+                                    FROM v_group_year gy
+                                    JOIN academic_year y ON y.id = gy.academic_year_id
+                                    WHERE gy.group_id = p_group_id
+                                    ORDER BY (current_date BETWEEN y.starts_on AND y.ends_on) DESC, y.start_year DESC
+                                    LIMIT 1)
+           END
+$$;
+
+-- Створення облікового запису адміністратором (логін зайнятий → 23505 uq_app_user_login)
+CREATE FUNCTION fn_app_create_user(p_login text, p_display_name text, p_role app_role, p_password text,
+                                   p_teacher_id integer DEFAULT NULL, p_group_id integer DEFAULT NULL)
+RETURNS integer
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = timetable, ext, pg_temp AS $$
+DECLARE
+    v_id integer;
+BEGIN
+    PERFORM fn_app_check_password(p_password);
+    INSERT INTO app_user (login, display_name, role, password_hash, teacher_id, group_id)
+    VALUES (lower(btrim(p_login)),
+            coalesce(nullif(btrim(p_display_name), ''), fn_app_default_name(p_role, p_teacher_id, p_group_id),
+                     lower(btrim(p_login))),
+            p_role, crypt(p_password, gen_salt('bf', 10)), p_teacher_id, p_group_id)
+    RETURNING id INTO v_id;
+    RETURN v_id;
+END;
+$$;
+
+-- Створення / оновлення облікового запису (демо-користувачі, скрипти): повторний запуск
+-- оновлює роль, прив'язку й пароль і знову активує запис
+CREATE FUNCTION fn_app_upsert_user(p_login text, p_display_name text, p_role app_role, p_password text,
+                                   p_teacher_id integer DEFAULT NULL, p_group_id integer DEFAULT NULL)
+RETURNS integer
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = timetable, ext, pg_temp AS $$
+DECLARE
+    v_id integer;
+BEGIN
+    PERFORM fn_app_check_password(p_password);
+    INSERT INTO app_user (login, display_name, role, password_hash, teacher_id, group_id)
+    VALUES (lower(btrim(p_login)),
+            coalesce(nullif(btrim(p_display_name), ''), fn_app_default_name(p_role, p_teacher_id, p_group_id),
+                     lower(btrim(p_login))),
+            p_role, crypt(p_password, gen_salt('bf', 10)), p_teacher_id, p_group_id)
     ON CONFLICT (login) DO UPDATE
         SET display_name  = EXCLUDED.display_name,
             role          = EXCLUDED.role,
-            password_hash = EXCLUDED.password_hash
+            teacher_id    = EXCLUDED.teacher_id,
+            group_id      = EXCLUDED.group_id,
+            password_hash = EXCLUDED.password_hash,
+            is_active     = true
     RETURNING id INTO v_id;
     RETURN v_id;
+END;
+$$;
+
+-- Скидання пароля адміністратором (хеш обчислює БД; застосунок його не бачить)
+CREATE FUNCTION fn_app_set_password(p_user_id integer, p_password text) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = timetable, ext, pg_temp AS $$
+BEGIN
+    PERFORM fn_app_check_password(p_password);
+    UPDATE app_user SET password_hash = crypt(p_password, gen_salt('bf', 10)) WHERE id = p_user_id;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Обліковий запис % не існує', p_user_id USING ERRCODE = 'P0002';
+    END IF;
 END;
 $$;
 
@@ -156,3 +308,134 @@ LEFT JOIN LATERAL (
     WHERE sl.workload_id = w.id
 ) sh ON true;
 COMMENT ON VIEW v_workload_status IS 'Навантаження: години за закріпленням, у розкладі та нерозставлені';
+
+-- ---------------------------------------------------------------------
+-- Журнал диспетчера: хто може замінити викладача на цьому занятті —
+-- працює на дату, не має власної пари в цей час і не проводить іншу заміну
+-- (ті самі умови, що перевіряє тригер TT041 rule_substitute_available).
+-- Спершу — викладачі тієї самої циклової комісії.
+-- ---------------------------------------------------------------------
+CREATE FUNCTION fn_substitute_candidates(p_occurrence_id bigint)
+RETURNS TABLE (teacher_id integer, short_name text, same_commission boolean)
+LANGUAGE sql STABLE AS $$
+    SELECT t.id, t.short_name::text, t.commission_id = st.commission_id
+    FROM lesson_occurrence o
+    JOIN schedule_slot s ON s.id = o.slot_id
+    JOIN teacher st      ON st.id = s.teacher_id
+    JOIN teacher t       ON t.id <> s.teacher_id
+                        AND t.hired_on <= o.lesson_date
+                        AND (t.dismissed_on IS NULL OR t.dismissed_on >= o.lesson_date)
+    WHERE o.id = p_occurrence_id
+      AND NOT EXISTS (SELECT 1
+                      FROM schedule_slot s2
+                      JOIN lesson_occurrence o2 ON o2.slot_id = s2.id AND o2.lesson_date = o.lesson_date
+                      WHERE s2.semester_id = s.semester_id
+                        AND s2.teacher_id = t.id
+                        AND s2.day_of_week = s.day_of_week
+                        AND s2.pair_no = s.pair_no
+                        AND o2.status IN ('planned', 'conducted'))
+      AND NOT EXISTS (SELECT 1
+                      FROM lesson_occurrence o3
+                      JOIN schedule_slot s3 ON s3.id = o3.slot_id
+                      WHERE o3.substitute_teacher_id = t.id
+                        AND o3.lesson_date = o.lesson_date
+                        AND s3.pair_no = s.pair_no
+                        AND o3.id <> o.id)
+    ORDER BY 3 DESC, 2
+$$;
+
+-- ---------------------------------------------------------------------
+-- «Мої» дані викладача: представлення, відфільтровані за fn_app_teacher_id().
+-- Роль tt_teacher читає ЛИШЕ їх — до workload_assignment, v_teacher_load і ставок
+-- інших викладачів доступу не має (42501). security_barrier не дає «витекти» рядкам
+-- через функції в умовах запиту користувача.
+-- ---------------------------------------------------------------------
+
+-- Річне навантаження: норма, розподілено, у розкладі, проведено (власні пари + заміни).
+-- Рахується лише для одного викладача через індекси, а не агрегуванням усього журналу.
+CREATE VIEW v_my_load WITH (security_barrier) AS
+SELECT t.id                                        AS teacher_id,
+       t.full_name,
+       t.short_name,
+       a.academic_year_id,
+       y.name                                      AS academic_year,
+       t.rate,
+       round(t.rate * p.hours_per_rate)::integer   AS norm_hours,
+       p.hard_limit_hours,
+       a.assigned_hours,
+       a.classroom_hours,
+       a.other_hours,
+       coalesce(tt.timetable_hours, 0)             AS timetable_hours,
+       ((coalesce(own.n, 0) + coalesce(sub.n, 0)) * p.hours_per_pair)::integer AS conducted_hours,
+       (coalesce(sub.n, 0) * p.hours_per_pair)::integer                         AS substitution_hours,
+       round(100.0 * a.assigned_hours / (t.rate * p.hours_per_rate), 1)         AS load_pct,
+       CASE WHEN a.assigned_hours > p.hard_limit_hours        THEN 'понад граничне'
+            WHEN a.assigned_hours > t.rate * p.hours_per_rate THEN 'перевищення норми'
+            ELSE 'у межах норми' END               AS load_status
+FROM teacher t
+CROSS JOIN policy p
+JOIN LATERAL (
+    SELECT s.academic_year_id,
+           sum(w.hours)::integer                                                 AS assigned_hours,
+           coalesce(sum(w.hours) FILTER (WHERE lt.is_scheduled), 0)::integer     AS classroom_hours,
+           coalesce(sum(w.hours) FILTER (WHERE NOT lt.is_scheduled), 0)::integer AS other_hours
+    FROM workload_assignment w
+    JOIN semester s         ON s.id = w.semester_id
+    JOIN curriculum_item ci ON ci.id = w.curriculum_item_id
+    JOIN lesson_type lt     ON lt.id = ci.lesson_type_id
+    WHERE w.teacher_id = t.id
+    GROUP BY s.academic_year_id
+) a ON true
+JOIN academic_year y ON y.id = a.academic_year_id
+LEFT JOIN LATERAL (
+    SELECT sum(p.hours_per_pair * fn_teaching_weeks(sl.weeks, tw.odd_weeks, tw.even_weeks))::integer AS timetable_hours
+    FROM schedule_slot sl
+    JOIN semester s                   ON s.id = sl.semester_id
+    JOIN v_semester_teaching_weeks tw ON tw.semester_id = sl.semester_id
+    WHERE sl.teacher_id = t.id AND s.academic_year_id = a.academic_year_id
+) tt ON true
+LEFT JOIN LATERAL (
+    SELECT count(*) AS n
+    FROM schedule_slot sl
+    JOIN semester s          ON s.id = sl.semester_id
+    JOIN lesson_occurrence o ON o.slot_id = sl.id
+    WHERE sl.teacher_id = t.id AND s.academic_year_id = a.academic_year_id AND o.status = 'conducted'
+) own ON true
+LEFT JOIN LATERAL (
+    SELECT count(*) AS n
+    FROM lesson_occurrence o
+    JOIN schedule_slot sl ON sl.id = o.slot_id
+    JOIN semester s       ON s.id = sl.semester_id
+    WHERE o.substitute_teacher_id = t.id AND s.academic_year_id = a.academic_year_id
+) sub ON true
+WHERE t.id = (SELECT fn_app_teacher_id());
+COMMENT ON VIEW v_my_load IS 'Навантаження поточного викладача (fn_app_teacher_id) за навчальними роками';
+
+-- Деталізація: кожне закріплення навантаження з годинами в розкладі та проведеними
+CREATE VIEW v_my_workload WITH (security_barrier) AS
+SELECT ws.workload_id,
+       ws.semester_id,
+       s.academic_year_id,
+       s.term,
+       ws.group_id,
+       gy.group_code,
+       ws.subgroup_no,
+       ws.discipline,
+       ws.lesson_type_code,
+       ws.lesson_type,
+       ws.is_scheduled,
+       ws.hours,
+       ws.scheduled_hours,
+       (coalesce(f.n, 0) * p.hours_per_pair)::integer AS conducted_hours
+FROM v_workload_status ws
+JOIN semester s      ON s.id = ws.semester_id
+JOIN v_group_year gy ON gy.group_id = ws.group_id AND gy.academic_year_id = s.academic_year_id
+CROSS JOIN policy p
+LEFT JOIN LATERAL (
+    SELECT count(*) AS n
+    FROM schedule_slot sl
+    JOIN lesson_occurrence o ON o.slot_id = sl.id
+    WHERE sl.workload_id = ws.workload_id AND o.status = 'conducted'
+) f ON true
+WHERE ws.teacher_id = (SELECT fn_app_teacher_id());
+COMMENT ON VIEW v_my_workload IS 'Закріплення навантаження поточного викладача: години, у розкладі, проведено';

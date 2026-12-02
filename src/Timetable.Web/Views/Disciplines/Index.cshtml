@@ -1,7 +1,7 @@
 @model DisciplineIndexModel
 @{
     ViewData["Title"] = "Дисципліни";
-    var canEdit = User.CanEditReference();
+    var canEdit = User.IsAdmin();
 }
 <div class="page-head">
     <div>

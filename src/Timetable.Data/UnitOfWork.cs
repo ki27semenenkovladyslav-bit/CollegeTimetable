@@ -28,6 +28,9 @@ public interface IUnitOfWork : IAsyncDisposable
     PerfRepository Perf { get; }
     UserRepository Users { get; }
     DashboardRepository Dashboard { get; }
+    JournalRepository Journal { get; }
+    CabinetRepository Cabinet { get; }
+    StudentRepository Student { get; }
 
     /// <summary>Попередження (RAISE WARNING) з тригерів, напр. «перевищення норми ставки».</summary>
     IReadOnlyList<string> Notices { get; }
@@ -60,6 +63,9 @@ public sealed class UnitOfWork : IUnitOfWork
         Perf = new PerfRepository(this);
         Users = new UserRepository(this);
         Dashboard = new DashboardRepository(this);
+        Journal = new JournalRepository(this);
+        Cabinet = new CabinetRepository(this);
+        Student = new StudentRepository(this);
     }
 
     public CalendarRepository Calendar { get; }
@@ -73,6 +79,9 @@ public sealed class UnitOfWork : IUnitOfWork
     public PerfRepository Perf { get; }
     public UserRepository Users { get; }
     public DashboardRepository Dashboard { get; }
+    public JournalRepository Journal { get; }
+    public CabinetRepository Cabinet { get; }
+    public StudentRepository Student { get; }
 
     public IReadOnlyList<string> Notices => _notices;
 

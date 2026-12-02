@@ -6,6 +6,8 @@ using Timetable.Web.Models;
 
 namespace Timetable.Web.Controllers;
 
+/// <summary>Довідник — лише для адміністратора (перегляд і зміни).</summary>
+[Authorize(Policy = Policies.Admin)]
 public sealed class TeachersController(IUnitOfWork uow) : AppController(uow)
 {
     private const int PageSize = 50;
@@ -26,12 +28,10 @@ public sealed class TeachersController(IUnitOfWork uow) : AppController(uow)
         });
     }
 
-    [Authorize(Policy = Policies.EditReference)]
     [HttpGet]
     public async Task<IActionResult> Create() =>
         View("Form", await FillAsync(new TeacherForm { HiredOn = DateOnly.FromDateTime(DateTime.Today) }));
 
-    [Authorize(Policy = Policies.EditReference)]
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Create(TeacherForm form)
@@ -43,7 +43,6 @@ public sealed class TeachersController(IUnitOfWork uow) : AppController(uow)
         return View("Form", await FillAsync(form));
     }
 
-    [Authorize(Policy = Policies.EditReference)]
     [HttpGet]
     public async Task<IActionResult> Edit(int id)
     {
@@ -51,7 +50,6 @@ public sealed class TeachersController(IUnitOfWork uow) : AppController(uow)
         return teacher is null ? NotFound() : View("Form", await FillAsync(TeacherForm.From(teacher)));
     }
 
-    [Authorize(Policy = Policies.EditReference)]
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Edit(int id, TeacherForm form)
@@ -64,7 +62,6 @@ public sealed class TeachersController(IUnitOfWork uow) : AppController(uow)
         return View("Form", await FillAsync(form));
     }
 
-    [Authorize(Policy = Policies.EditReference)]
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Delete(int id)
@@ -81,6 +78,8 @@ public sealed class TeachersController(IUnitOfWork uow) : AppController(uow)
     }
 }
 
+/// <summary>Довідник — лише для адміністратора (перегляд і зміни).</summary>
+[Authorize(Policy = Policies.Admin)]
 public sealed class ClassroomsController(IUnitOfWork uow) : AppController(uow)
 {
     public async Task<IActionResult> Index(int? type)
@@ -96,11 +95,9 @@ public sealed class ClassroomsController(IUnitOfWork uow) : AppController(uow)
         });
     }
 
-    [Authorize(Policy = Policies.EditReference)]
     [HttpGet]
     public async Task<IActionResult> Create() => View("Form", await FillAsync(new ClassroomForm()));
 
-    [Authorize(Policy = Policies.EditReference)]
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Create(ClassroomForm form)
@@ -112,7 +109,6 @@ public sealed class ClassroomsController(IUnitOfWork uow) : AppController(uow)
         return View("Form", await FillAsync(form));
     }
 
-    [Authorize(Policy = Policies.EditReference)]
     [HttpGet]
     public async Task<IActionResult> Edit(int id)
     {
@@ -120,7 +116,6 @@ public sealed class ClassroomsController(IUnitOfWork uow) : AppController(uow)
         return room is null ? NotFound() : View("Form", await FillAsync(ClassroomForm.From(room)));
     }
 
-    [Authorize(Policy = Policies.EditReference)]
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Edit(int id, ClassroomForm form)
@@ -133,7 +128,6 @@ public sealed class ClassroomsController(IUnitOfWork uow) : AppController(uow)
         return View("Form", await FillAsync(form));
     }
 
-    [Authorize(Policy = Policies.EditReference)]
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Delete(int id)
@@ -149,6 +143,8 @@ public sealed class ClassroomsController(IUnitOfWork uow) : AppController(uow)
     }
 }
 
+/// <summary>Довідник — лише для адміністратора (перегляд і зміни).</summary>
+[Authorize(Policy = Policies.Admin)]
 public sealed class DisciplinesController(IUnitOfWork uow) : AppController(uow)
 {
     public async Task<IActionResult> Index(string? q, int? commission)
@@ -163,11 +159,9 @@ public sealed class DisciplinesController(IUnitOfWork uow) : AppController(uow)
         });
     }
 
-    [Authorize(Policy = Policies.EditReference)]
     [HttpGet]
     public async Task<IActionResult> Create() => View("Form", await FillAsync(new DisciplineForm()));
 
-    [Authorize(Policy = Policies.EditReference)]
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Create(DisciplineForm form)
@@ -179,7 +173,6 @@ public sealed class DisciplinesController(IUnitOfWork uow) : AppController(uow)
         return View("Form", await FillAsync(form));
     }
 
-    [Authorize(Policy = Policies.EditReference)]
     [HttpGet]
     public async Task<IActionResult> Edit(int id)
     {
@@ -187,7 +180,6 @@ public sealed class DisciplinesController(IUnitOfWork uow) : AppController(uow)
         return discipline is null ? NotFound() : View("Form", await FillAsync(DisciplineForm.From(discipline)));
     }
 
-    [Authorize(Policy = Policies.EditReference)]
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Edit(int id, DisciplineForm form)
@@ -200,7 +192,6 @@ public sealed class DisciplinesController(IUnitOfWork uow) : AppController(uow)
         return View("Form", await FillAsync(form));
     }
 
-    [Authorize(Policy = Policies.EditReference)]
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Delete(int id)
@@ -217,6 +208,8 @@ public sealed class DisciplinesController(IUnitOfWork uow) : AppController(uow)
     }
 }
 
+/// <summary>Довідник — лише для адміністратора (перегляд і зміни).</summary>
+[Authorize(Policy = Policies.Admin)]
 public sealed class GroupsController(IUnitOfWork uow) : AppController(uow)
 {
     public async Task<IActionResult> Index(int? year)
@@ -231,11 +224,9 @@ public sealed class GroupsController(IUnitOfWork uow) : AppController(uow)
         });
     }
 
-    [Authorize(Policy = Policies.EditReference)]
     [HttpGet]
     public async Task<IActionResult> Create() => View("Form", await FillAsync(new GroupForm()));
 
-    [Authorize(Policy = Policies.EditReference)]
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Create(GroupForm form)
@@ -248,7 +239,6 @@ public sealed class GroupsController(IUnitOfWork uow) : AppController(uow)
         return View("Form", await FillAsync(form));
     }
 
-    [Authorize(Policy = Policies.EditReference)]
     [HttpGet]
     public async Task<IActionResult> Edit(int id)
     {
@@ -256,7 +246,6 @@ public sealed class GroupsController(IUnitOfWork uow) : AppController(uow)
         return group is null ? NotFound() : View("Form", await FillAsync(GroupForm.From(group)));
     }
 
-    [Authorize(Policy = Policies.EditReference)]
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Edit(int id, GroupForm form)
@@ -269,7 +258,6 @@ public sealed class GroupsController(IUnitOfWork uow) : AppController(uow)
         return View("Form", await FillAsync(form));
     }
 
-    [Authorize(Policy = Policies.EditReference)]
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Delete(int id)

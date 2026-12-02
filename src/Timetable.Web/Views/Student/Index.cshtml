@@ -1,0 +1,52 @@
+@model StudentPageModel
+@{
+    ViewData["Title"] = "Моя група";
+    var g = Model.Group;
+}
+<div class="page-head">
+    <div>
+        <h1>@(g is null ? "Моя група" : $"Група {g.GroupCode}")</h1>
+        <p class="subtitle">@(g is null ? "Обліковий запис не прив'язано до групи" : $"{g.CourseNo}-й курс · {g.SpecialtyCode} {g.Specialty}")</p>
+    </div>
+</div>
+
+@if (g is not null)
+{
+    <h2>Розклад на тиждень</h2>
+    <partial name="_WeekGrid" model="Model.Week" />
+
+    <h2>Дисципліни та викладачі@(Model.SemesterLabel is null ? "" : $" · {Model.SemesterLabel}")</h2>
+    @if (Model.Disciplines.Count == 0)
+    {
+        <p class="muted">Дисципліни семестру ще не розподілено між викладачами.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+        <table>
+            <thead><tr><th>Дисципліна</th><th>Вид заняття</th><th>Викладач</th></tr></thead>
+            <tbody>
+            @foreach (var d in Model.ByDiscipline)
+            {
+                var first = true;
+                var rows = d.ToList();
+                @foreach (var r in rows)
+                {
+                    <tr>
+                        @if (first)
+                        {
+                            <td rowspan="@rows.Count"><strong>@d.Key</strong></td>
+                            first = false;
+                        }
+                        <td class="nowrap">@r.LessonType@(r.SubgroupNo is null ? "" : $", підгрупа {r.SubgroupNo}")</td>
+                        <td>@r.TeacherFullName</td>
+                    </tr>
+                }
+            }
+            </tbody>
+        </table>
+        </div>
+    }
+    <p class="hint">Сторінка лише для перегляду: роль <code>tt_student</code> має тільки <code>SELECT</code> публічних даних —
+        години навантаження й ставки викладачів їй недоступні.</p>
+}

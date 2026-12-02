@@ -1,0 +1,84 @@
+@model WeekView
+@* Тиждень занять журналу (Пн–Сб): фактичний розклад зі скасуваннями й замінами *@
+<div class="week-nav">
+    <a class="btn btn-sm" asp-action="@Model.Action" asp-route-week="@WeekView.Iso(Model.Monday.AddDays(-7))">← Попередній</a>
+    <div class="week-label">
+        <strong>@Model.Label</strong>
+        @if (Model.Week is { } w)
+        {
+            <span class="muted">@w.WeekNo-й тиждень семестру · @w.ParityName@(w.IsTeaching ? "" : " · ненавчальний")</span>
+        }
+    </div>
+    <a class="btn btn-sm" asp-action="@Model.Action" asp-route-week="@WeekView.Iso(Model.Monday.AddDays(7))">Наступний →</a>
+    @if (!Model.IsCurrent)
+    {
+        <a asp-action="@Model.Action">Поточний тиждень</a>
+    }
+</div>
+
+@if (Model.Lessons.Count == 0)
+{
+    <p class="muted empty">Цього тижня занять немає — канікули, сесія або журнал ще не сформовано.</p>
+}
+else
+{
+    <div class="table-wrap">
+    <table class="grid week">
+        <thead>
+        <tr>
+            <th class="pair">Пара</th>
+            @foreach (var d in Model.Days)
+            {
+                <th class="@(d == Model.Today ? "today" : "")">@WeekView.DayNames[(int)d.DayOfWeek]<br /><span class="muted">@d.ToString("dd.MM")</span></th>
+            }
+        </tr>
+        </thead>
+        <tbody>
+        @foreach (var p in Model.Pairs)
+        {
+            <tr>
+                <td class="pair"><strong>@p.PairNo</strong><br />@p.StartsAt.ToString("HH:mm")–@p.EndsAt.ToString("HH:mm")</td>
+                @foreach (var d in Model.Days)
+                {
+                    <td class="@(d == Model.Today ? "today" : "")">
+                        @foreach (var l in Model.At(d, p.PairNo))
+                        {
+                            var asSubstitute = Model.MeTeacherId is not null && l.SubstituteTeacherId == Model.MeTeacherId;
+                            <div class="lesson @l.LessonTypeCode is-@l.Status" title="@l.Discipline · @l.LessonType">
+                                @if (l.SubgroupNo is not null) { <span class="tag">пг@(l.SubgroupNo)</span> }
+                                <span class="tag">@l.LessonType</span>
+                                <div class="title">@l.DisciplineShort</div>
+                                <div class="meta">
+                                    @(Model.TeacherPerspective ? l.GroupCode : (l.Substitute ?? l.Teacher)) · @l.Classroom
+                                </div>
+                                @switch (l.Status)
+                                {
+                                    case LessonStatuses.Cancelled:
+                                        <div class="state">скасовано</div>
+                                        break;
+                                    case LessonStatuses.Replaced when asSubstitute:
+                                        <div class="state">ви замінюєте: @l.Teacher</div>
+                                        break;
+                                    case LessonStatuses.Replaced:
+                                        <div class="state">заміна: @l.Substitute</div>
+                                        break;
+                                    case LessonStatuses.Conducted:
+                                        <div class="state">проведено</div>
+                                        break;
+                                }
+                            </div>
+                        }
+                    </td>
+                }
+            </tr>
+        }
+        </tbody>
+    </table>
+    </div>
+    <div class="legend">
+        <span><i style="background:var(--accent)"></i>лекція</span>
+        <span><i style="background:var(--ok)"></i>практичне</span>
+        <span><i style="background:var(--warn)"></i>лабораторна</span>
+        <span><i class="legend-cancelled"></i>скасовано</span>
+    </div>
+}

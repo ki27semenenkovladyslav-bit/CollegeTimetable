@@ -10,6 +10,8 @@ using Timetable.Web.Models;
 
 namespace Timetable.Web.Controllers;
 
+/// <summary>Розподіл педнавантаження і норми викладачів — диспетчер і адміністратор.</summary>
+[Authorize(Policy = Policies.EditSchedule)]
 public sealed class WorkloadController(IUnitOfWork uow) : AppController(uow)
 {
     /// <summary>Розподіл педнавантаження: план групи на семестр і закріплення викладачів.</summary>
@@ -29,7 +31,7 @@ public sealed class WorkloadController(IUnitOfWork uow) : AppController(uow)
             Curriculum = groupId is null ? [] : await Uow.Workload.CurriculumAsync(semesterId, groupId.Value),
             Assignments = groupId is null ? [] : await Uow.Workload.AssignmentsAsync(semesterId, groupId.Value),
             Teachers = await Uow.Workload.TeacherOptionsAsync(semesterId),
-            CanEdit = User.CanEditSchedule()
+            CanEdit = true
         });
     }
 
@@ -70,6 +72,11 @@ public sealed class WorkloadController(IUnitOfWork uow) : AppController(uow)
     }
 }
 
+/// <summary>
+/// Загальна сітка розкладу: переглядач — лише групи й аудиторії (без прив'язки до конкретної особи);
+/// диспетчер і адміністратор — також викладачі та редагування.
+/// </summary>
+[Authorize(Policy = Policies.ViewTimetable)]
 public sealed class TimetableController(IUnitOfWork uow) : AppController(uow)
 {
     private const string ConflictKey = "timetable.conflict";
@@ -78,6 +85,13 @@ public sealed class TimetableController(IUnitOfWork uow) : AppController(uow)
     {
         var semesters = await Uow.Calendar.GetSemestersAsync();
         var semesterId = semester ?? await Uow.Calendar.GetCurrentSemesterIdAsync() ?? semesters.FirstOrDefault()?.Id ?? 0;
+        IReadOnlyList<GridMode> modes = User.CanEditSchedule()
+            ? [GridMode.Group, GridMode.Teacher, GridMode.Classroom]
+            : [GridMode.Group, GridMode.Classroom];
+        if (!modes.Contains(mode))
+        {
+            mode = GridMode.Group;
+        }
 
         IReadOnlyList<Lookup> entities = mode switch
         {
@@ -106,6 +120,7 @@ public sealed class TimetableController(IUnitOfWork uow) : AppController(uow)
             Semesters = semesters,
             SemesterId = semesterId,
             Mode = mode,
+            Modes = modes,
             Entities = entities,
             EntityId = entityId,
             Pairs = await Uow.Calendar.GetPairsAsync(),
@@ -177,6 +192,8 @@ public sealed class TimetableController(IUnitOfWork uow) : AppController(uow)
     }
 }
 
+/// <summary>Результати лабораторії оптимізації — лише адміністратор (у БД: права на схему perf).</summary>
+[Authorize(Policy = Policies.Admin)]
 public sealed partial class AnalysisController(IUnitOfWork uow, IWebHostEnvironment env, IOptions<PerfOptions> options)
     : AppController(uow)
 {

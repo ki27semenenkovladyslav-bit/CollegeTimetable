@@ -97,13 +97,6 @@ public sealed class PairSlotRow
     public TimeOnly EndsAt { get; init; }
 }
 
-public sealed class AppUserRow
-{
-    public int Id { get; init; }
-    public string Login { get; init; } = "";
-    public string DisplayName { get; init; } = "";
-    public string Role { get; init; } = AppRoles.Viewer;
-}
 
 public sealed class DashboardStats
 {

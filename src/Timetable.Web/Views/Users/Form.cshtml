@@ -1,0 +1,78 @@
+@model UserForm
+@{
+    ViewData["Title"] = Model.IsNew ? "Новий користувач" : $"Користувач {Model.Login}";
+}
+<div class="page-head">
+    <div>
+        <h1>@ViewData["Title"]</h1>
+        <p class="subtitle">Викладача обирають для ролі «викладач», групу — для ролі «студент»; іншим ролям прив'язка не потрібна (<code>ck_app_user_binding</code>).</p>
+    </div>
+</div>
+
+<partial name="_FormErrors" />
+<form asp-action="@(Model.IsNew ? "Create" : "Edit")" asp-route-id="@Model.Id" method="post" class="form" data-role-form>
+    <div class="form-grid">
+        <div>
+            <label asp-for="Login"></label>
+            @if (Model.IsNew)
+            {
+                <input asp-for="Login" autocomplete="off" placeholder="напр. kovalenko.a" />
+                <span asp-validation-for="Login" class="field-error"></span>
+            }
+            else
+            {
+                <input value="@Model.Login" disabled />
+            }
+        </div>
+        <div>
+            <label asp-for="DisplayName"></label>
+            <input asp-for="DisplayName" placeholder="порожнє — ПІБ викладача або «Студент групи …»" />
+        </div>
+        <div>
+            <label asp-for="Role"></label>
+            @if (Model.IsSelf)
+            {
+                <input type="hidden" asp-for="Role" />
+                <input value="@Model.Role.ToDisplayName()" disabled />
+                <span class="hint">Власну роль змінити не можна.</span>
+            }
+            else
+            {
+                <select asp-for="Role" data-role-select>
+                    @foreach (var r in AppRoles.All) { <option value="@r" selected="@(r == Model.Role)">@r.ToDisplayName()</option> }
+                </select>
+            }
+            <span asp-validation-for="Role" class="field-error"></span>
+        </div>
+        <div data-show-for="Teacher">
+            <label asp-for="TeacherId"></label>
+            <select asp-for="TeacherId">
+                <option value="">— оберіть викладача —</option>
+                @foreach (var t in Model.Teachers) { <option value="@t.Id" selected="@(t.Id == Model.TeacherId)">@t.Name</option> }
+            </select>
+        </div>
+        <div data-show-for="Student">
+            <label asp-for="GroupId"></label>
+            <select asp-for="GroupId">
+                <option value="">— оберіть групу —</option>
+                @foreach (var g in Model.Groups) { <option value="@g.Id" selected="@(g.Id == Model.GroupId)">@g.Name</option> }
+            </select>
+        </div>
+        @if (Model.IsNew)
+        {
+            <div>
+                <label asp-for="Password"></label>
+                <div class="input-row">
+                    <input asp-for="Password" autocomplete="new-password" data-password />
+                    <button type="button" class="btn btn-sm" data-generate-password>Згенерувати</button>
+                </div>
+                <span asp-validation-for="Password" class="field-error"></span>
+                <span class="hint">Щонайменше 8 символів (правило БД <code>TT060</code>); зберігається лише bcrypt-хеш.</span>
+            </div>
+        }
+    </div>
+    <div class="form-actions">
+        <button type="submit" class="btn btn-primary">@(Model.IsNew ? "Створити" : "Зберегти")</button>
+        <a class="btn" asp-action="Index">Скасувати</a>
+    </div>
+</form>

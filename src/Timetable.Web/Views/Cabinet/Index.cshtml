@@ -1,0 +1,142 @@
+@model CabinetPageModel
+@using System.Globalization
+@{
+    ViewData["Title"] = "Мій кабінет";
+    var t = Model.Teacher;
+    var today = Model.Week.Today;
+    string Pct(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
+}
+<div class="page-head">
+    <div>
+        <h1>Мій кабінет</h1>
+        <p class="subtitle">@(t is null ? "Обліковий запис не прив'язано до викладача" : $"{t.FullName} · циклова комісія «{t.Commission}»")</p>
+    </div>
+</div>
+
+@if (t is not null)
+{
+    <h2>Розклад на тиждень</h2>
+    <partial name="_WeekGrid" model="Model.Week" />
+
+    <h2>Журнал тижня</h2>
+    @if (Model.Week.Lessons.Count == 0)
+    {
+        <p class="muted">Занять цього тижня немає.</p>
+    }
+    else
+    {
+        <p class="hint">Статус можна змінити лише для власних занять: «проведено» — коли дата вже настала. Межі перевіряє БД:
+            роль <code>tt_teacher</code> змінює тільки колонку <code>status</code>, а політика RLS — тільки ваші заняття.</p>
+        <div class="table-wrap">
+        <table>
+            <thead><tr><th>Дата</th><th>Пара</th><th>Група</th><th>Дисципліна</th><th>Аудиторія</th><th>Статус</th><th class="actions"></th></tr></thead>
+            <tbody>
+            @foreach (var l in Model.Week.Lessons)
+            {
+                var asSubstitute = l.SubstituteTeacherId == t.Id;
+                <tr class="@(l.Status == LessonStatuses.Cancelled ? "row-cancelled" : "")">
+                    <td class="nowrap">@WeekView.DayNames[(int)l.LessonDate.DayOfWeek], @l.LessonDate.ToString("dd.MM")</td>
+                    <td class="nowrap">@l.PairNo · @l.StartsAt.ToString("HH:mm")</td>
+                    <td class="nowrap">@l.GroupLabel</td>
+                    <td>@l.Discipline <span class="muted">· @l.LessonType</span></td>
+                    <td class="nowrap">@l.Classroom</td>
+                    <td class="nowrap">
+                        @switch (l.Status)
+                        {
+                            case LessonStatuses.Conducted: <span class="badge badge-ok">проведено</span> break;
+                            case LessonStatuses.Cancelled: <span class="badge badge-danger">скасовано</span> break;
+                            case LessonStatuses.Replaced when asSubstitute: <span class="badge badge-accent">ви замінюєте: @l.Teacher</span> break;
+                            case LessonStatuses.Replaced: <span class="badge badge-warn">заміна: @l.Substitute</span> break;
+                            default: <span class="badge">заплановано</span> break;
+                        }
+                    </td>
+                    <td class="actions">
+                        @if (Model.CanMark(l))
+                        {
+                            @if (l.Status != LessonStatuses.Conducted && l.LessonDate <= today)
+                            {
+                                <form asp-action="SetStatus" method="post" class="inline">
+                                    <input type="hidden" name="lessonId" value="@l.Id" />
+                                    <input type="hidden" name="status" value="@LessonStatuses.Conducted" />
+                                    <input type="hidden" name="week" value="@WeekView.Iso(Model.Week.Monday)" />
+                                    <button type="submit" class="btn btn-sm">Проведено</button>
+                                </form>
+                            }
+                            @if (l.Status != LessonStatuses.Cancelled)
+                            {
+                                <form asp-action="SetStatus" method="post" class="inline" data-confirm="Скасувати заняття @l.LessonDate.ToString("dd.MM"), @l.PairNo-а пара?">
+                                    <input type="hidden" name="lessonId" value="@l.Id" />
+                                    <input type="hidden" name="status" value="@LessonStatuses.Cancelled" />
+                                    <input type="hidden" name="week" value="@WeekView.Iso(Model.Week.Monday)" />
+                                    <button type="submit" class="btn btn-sm btn-danger">Скасувати</button>
+                                </form>
+                            }
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+        </div>
+    }
+
+    <h2>Моє навантаження@(Model.AcademicYear is null ? "" : $", {Model.AcademicYear}")</h2>
+    @if (Model.Load is { } load)
+    {
+        var scale = (double)Math.Max(load.HardLimitHours, load.AssignedHours);
+        var css = load.LoadStatus == "понад граничне" ? "limit" : load.LoadStatus == "перевищення норми" ? "over" : "";
+        <div class="cards">
+            <div class="card"><div class="value">@load.NormHours</div><div class="label">норма, год (ставка @load.Rate.ToString("0.##"))</div></div>
+            <div class="card"><div class="value">@load.AssignedHours</div><div class="label">розподілено · @load.LoadPct.ToString("0.#")% норми</div></div>
+            <div class="card"><div class="value">@load.TimetableHours</div><div class="label">аудиторних годин у розкладі</div></div>
+            <div class="card"><div class="value">@load.ConductedHours</div><div class="label">проведено@(load.SubstitutionHours > 0 ? $", з них заміни — {load.SubstitutionHours}" : "")</div></div>
+        </div>
+        <div class="load-line">
+            <div class="meter @css" title="@load.AssignedHours з @load.NormHours год (межа @load.HardLimitHours)">
+                <span style="width:@Pct(100.0 * load.AssignedHours / scale)%"></span>
+                <i class="norm" style="left:@Pct(100.0 * load.NormHours / scale)%"></i>
+            </div>
+            @if (css == "limit") { <span class="badge badge-danger">@load.LoadStatus</span> }
+            else if (css == "over") { <span class="badge badge-warn">@load.LoadStatus</span> }
+            else { <span class="badge badge-ok">@load.LoadStatus</span> }
+            <span class="muted small">межа — @load.HardLimitHours год (1,5 ставки)</span>
+        </div>
+    }
+    else
+    {
+        <p class="muted">Навантаження на цей навчальний рік не розподілено.</p>
+    }
+
+    @if (Model.Workload.Count > 0)
+    {
+        <div class="table-wrap">
+        <table>
+            <thead><tr><th>Семестр</th><th>Група</th><th>Дисципліна</th><th>Вид</th><th class="num">Годин</th><th class="num">У розкладі</th><th class="num">Проведено</th></tr></thead>
+            <tbody>
+            @foreach (var w in Model.Workload)
+            {
+                <tr>
+                    <td>@w.Term-й</td>
+                    <td class="nowrap">@w.GroupCode@(w.SubgroupNo is null ? "" : $" пг{w.SubgroupNo}")</td>
+                    <td>@w.Discipline</td>
+                    <td class="nowrap">@w.LessonType</td>
+                    <td class="num">@w.Hours</td>
+                    <td class="num">@(w.IsScheduled ? w.ScheduledHours.ToString() : "—")</td>
+                    <td class="num">@(w.IsScheduled ? w.ConductedHours.ToString() : "—")</td>
+                </tr>
+            }
+            </tbody>
+            <tfoot>
+                <tr>
+                    <td colspan="4">Разом</td>
+                    <td class="num">@Model.Workload.Sum(w => w.Hours)</td>
+                    <td class="num">@Model.Workload.Sum(w => w.ScheduledHours)</td>
+                    <td class="num">@Model.Workload.Sum(w => w.ConductedHours)</td>
+                </tr>
+            </tfoot>
+        </table>
+        </div>
+        <p class="hint">Дані — з представлень <code>v_my_load</code> і <code>v_my_workload</code>: БД сама фільтрує їх за вашим обліковим записом;
+            навантаження інших викладачів роль <code>tt_teacher</code> не читає.</p>
+    }
+}

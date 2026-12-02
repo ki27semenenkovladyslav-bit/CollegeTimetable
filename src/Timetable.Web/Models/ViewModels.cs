@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Timetable.Data.Repositories;
 using Timetable.Domain;
@@ -17,6 +18,14 @@ public sealed class LoginForm
     public string Password { get; set; } = "";
 
     public string? ReturnUrl { get; set; }
+
+    /// <summary>Панель швидкого демо-входу (лише Development).</summary>
+    [BindNever]
+    public bool DemoEnabled { get; set; }
+
+    /// <summary>Пароль демо-користувачів задано в конфігурації — вхід в 1 клік.</summary>
+    [BindNever]
+    public bool DemoOneClick { get; set; }
 }
 
 public sealed class PageInfo
@@ -264,6 +273,7 @@ public sealed class TimetablePageModel
     public IReadOnlyList<SemesterRow> Semesters { get; init; } = [];
     public int SemesterId { get; init; }
     public GridMode Mode { get; init; }
+    public IReadOnlyList<GridMode> Modes { get; init; } = [];
     public IReadOnlyList<Lookup> Entities { get; init; } = [];
     public int? EntityId { get; init; }
     public IReadOnlyList<PairSlotRow> Pairs { get; init; } = [];
@@ -303,4 +313,5 @@ public sealed class DashboardModel
 {
     public DashboardStats? Stats { get; init; }
     public int SemesterId { get; init; }
+    public bool IsAdmin { get; init; }
 }

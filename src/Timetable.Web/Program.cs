@@ -29,6 +29,7 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IAppSession, HttpAppSession>();
 builder.Services.AddTimetableData(connectionString);
 builder.Services.Configure<PerfOptions>(builder.Configuration.GetSection("Perf"));
+builder.Services.Configure<DemoOptions>(builder.Configuration.GetSection("Demo"));
 
 builder.Services
     .AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
@@ -42,13 +43,18 @@ builder.Services
         o.Cookie.SameSite = SameSiteMode.Lax;
         o.ExpireTimeSpan = TimeSpan.FromHours(8);
         o.SlidingExpiration = true;
+        // Роль, прив'язка й активність — з БД на кожному запиті (блокування діє одразу)
+        o.Events.OnValidatePrincipal = AppClaims.ValidateAsync;
     });
 
 builder.Services.AddAuthorizationBuilder()
     // Усі сторінки — лише для автентифікованих (крім [AllowAnonymous])
     .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
     .AddPolicy(Policies.EditSchedule, p => p.RequireRole(AppRoles.Dispatcher, AppRoles.Admin))
-    .AddPolicy(Policies.EditReference, p => p.RequireRole(AppRoles.Admin));
+    .AddPolicy(Policies.Admin, p => p.RequireRole(AppRoles.Admin))
+    .AddPolicy(Policies.ViewTimetable, p => p.RequireRole(AppRoles.Viewer, AppRoles.Dispatcher, AppRoles.Admin))
+    .AddPolicy(Policies.Teacher, p => p.RequireRole(AppRoles.Teacher))
+    .AddPolicy(Policies.Student, p => p.RequireRole(AppRoles.Student));
 
 var app = builder.Build();
 

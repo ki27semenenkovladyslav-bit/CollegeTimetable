@@ -32,6 +32,23 @@ public sealed class CalendarRepository(UnitOfWork uow) : RepositoryBase(uow)
 
     public Task<IReadOnlyList<PairSlotRow>> GetPairsAsync(CancellationToken ct = default) =>
         QueryAsync<PairSlotRow>("SELECT pair_no, starts_at, ends_at FROM pair_slot ORDER BY pair_no", ct: ct);
+
+    /// <summary>Семестр, що містить дату, або найближчий до неї.</summary>
+    public Task<int?> GetSemesterIdForDateAsync(DateOnly date, CancellationToken ct = default) =>
+        QuerySingleOrDefaultAsync<int?>("""
+            SELECT id FROM semester
+            ORDER BY (@date BETWEEN starts_on AND ends_on) DESC, abs(@date - starts_on)
+            LIMIT 1
+            """, new { date }, ct);
+
+    /// <summary>Навчальний тиждень (номер, чисельник / знаменник), на який припадає дата.</summary>
+    public Task<StudyWeekInfo?> GetWeekAsync(DateOnly date, CancellationToken ct = default) =>
+        QuerySingleOrDefaultAsync<StudyWeekInfo>("""
+            SELECT w.semester_id, w.week_no, w.parity, w.is_teaching
+            FROM semester s
+            JOIN study_week w ON w.semester_id = s.id AND w.week_no = (@date - s.starts_on) / 7 + 1
+            WHERE @date BETWEEN s.starts_on AND s.ends_on
+            """, new { date }, ct);
 }
 
 public sealed class LookupRepository(UnitOfWork uow) : RepositoryBase(uow)

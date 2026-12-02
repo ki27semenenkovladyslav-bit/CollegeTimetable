@@ -120,5 +120,8 @@ BEGIN
 END;
 $$;
 
-GRANT USAGE ON SCHEMA perf TO tt_viewer;
-GRANT SELECT ON ALL TABLES IN SCHEMA perf TO tt_viewer;
+-- Результати лабораторії — лише адміністратору (сторінка «Аналіз запитів») і аналітиці (MCP)
+REVOKE ALL ON ALL TABLES IN SCHEMA perf FROM tt_viewer;
+REVOKE ALL ON SCHEMA perf FROM tt_viewer;
+GRANT USAGE ON SCHEMA perf TO tt_admin, tt_readonly;
+GRANT SELECT ON ALL TABLES IN SCHEMA perf TO tt_admin, tt_readonly;

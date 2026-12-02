@@ -50,8 +50,13 @@ docker compose up -d                      # PostgreSQL 18 на 127.0.0.1:5433 (�
 - Ідентифікатори — англійською `snake_case`; описи — `COMMENT ON` українською.
 - PK — `id` (identity), FK — `<entity>_id`. Імена: `pk_ / fk_ / uq_ / ck_ / ex_ (EXCLUDE) / ix_`,
   тригери `trg_`, функції `fn_`, тригерні функції `fn_trg_`.
-- Об'єкти створює роль `tt_owner` (`SET ROLE` у `build.sql`). Ролі: `tt_viewer ⊂ tt_dispatcher ⊂ tt_admin`,
-  логіни `tt_app` (застосунок) і `tt_readonly` (аналітика / MCP).
+- Об'єкти створює роль `tt_owner` (`SET ROLE` у `build.sql`). П'ять ролей застосунку:
+  `tt_viewer ⊂ tt_student, tt_teacher, tt_dispatcher`, `tt_dispatcher ⊂ tt_admin`; логіни `tt_app`
+  (застосунок, член усіх п'яти) і `tt_readonly` (аналітика / MCP). Публічне читання (`tt_viewer`) —
+  білий список таблиць і колонок; нові таблиці до нього додаються явно (`80_security.sql`).
+- Ідентичність користувача в транзакції — `timetable.app_user`; прив'язку повертають
+  `fn_app_teacher_id()` / `fn_app_group_id()`. Журнал занять захищено RLS (викладач — лише власні
+  заняття, лише «проведено» / «скасовано»); «мої» дані викладача — представлення `v_my_*`.
 - Кодування — UTF-8, закінчення рядків — LF; `*.ps1` — UTF-8 з BOM і CRLF (див. `.editorconfig`, `.gitattributes`).
 
 ## Принципи цілісності
@@ -89,8 +94,14 @@ docker compose up -d                      # PostgreSQL 18 на 127.0.0.1:5433 (�
   `ScalarGuardedAsync` (SAVEPOINT): після відмови БД транзакція придатна для подальших запитів.
 - Помилки БД перекладає `DbErrorTranslator` (SQLSTATE + ім'я обмеження → повідомлення); у формі
   показується й технічний код (`23P01 · ex_slot_teacher`). Правила НЕ дублюються в C#: перевіряє БД.
-- Ролі застосунку: `viewer` (перегляд), `dispatcher` (навантаження й розклад, політика `EditSchedule`),
-  `admin` (+ довідники, політика `EditReference`).
+- Ролі застосунку й політики: `admin` (усе + довідники, «Користувачі», «Аналіз запитів» — `Admin`),
+  `dispatcher` (навантаження, розклад, журнал — `EditSchedule`), `teacher` («Мій кабінет» — `Teacher`),
+  `student` («Моя група» — `Student`), `viewer` (сітка груп і аудиторій — `ViewTimetable`). Меню — за роллю.
+- Cookie звіряється з БД на кожному запиті (`fn_app_session`, `AppClaims.ValidateAsync`): блокування
+  діє одразу, зміна ролі — з наступного запиту. Викладач і студент визначаються лише через БД
+  (`fn_app_teacher_id()` / `fn_app_group_id()`), а не параметри запиту.
+- Швидкий демо-вхід (лише Development): `Demo:Password` (= `TT_WEB_PASSWORD`) в
+  `appsettings.local.json`; пароль у браузер не потрапляє, перевіряє його БД.
 - Дизайн: світлий стриманий мінімалізм (`wwwroot/css/site.css`, системний шрифт, без фреймворків);
   JavaScript мінімальний (`site.js`, `plan.js`), текст із даних — лише через `textContent`.
 - Пароль БД — у `src/Timetable.Web/appsettings.local.json` (у `.gitignore`); запуск:

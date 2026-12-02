@@ -28,7 +28,12 @@
 <h2>Розділи</h2>
 <div class="links">
     <a asp-controller="Timetable" asp-action="Index">Розклад<span>Сітка групи, викладача чи аудиторії; постановка занять із перевіркою конфліктів у БД</span></a>
+    <a asp-controller="Journal" asp-action="Index">Журнал занять<span>Проведено, скасовано, заміни — з підбором вільних викладачів</span></a>
     <a asp-controller="Workload" asp-action="Index">Навантаження<span>Розподіл годин навчального плану між викладачами</span></a>
     <a asp-controller="Workload" asp-action="Teachers">Норми викладачів<span>Річне навантаження: норма ставки, розподілено, у розкладі, проведено</span></a>
-    <a asp-controller="Analysis" asp-action="Index">Аналіз запитів<span>Плани EXPLAIN (ANALYZE, BUFFERS) до і після оптимізації</span></a>
+    @if (Model.IsAdmin)
+    {
+        <a asp-controller="Users" asp-action="Index">Користувачі<span>Облікові записи п'яти ролей: прив'язка до викладача чи групи, блокування, паролі</span></a>
+        <a asp-controller="Analysis" asp-action="Index">Аналіз запитів<span>Плани EXPLAIN (ANALYZE, BUFFERS) до і після оптимізації</span></a>
+    }
 </div>

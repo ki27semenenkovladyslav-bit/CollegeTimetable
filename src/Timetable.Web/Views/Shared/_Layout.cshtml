@@ -2,6 +2,7 @@
     var controller = ViewContext.RouteData.Values["controller"]?.ToString();
     var action = ViewContext.RouteData.Values["action"]?.ToString();
     var signedIn = User.Identity?.IsAuthenticated == true;
+    var role = User.AppRole();
     string Active(string c, string? a = null) =>
         string.Equals(controller, c, StringComparison.OrdinalIgnoreCase)
         && (a is null || string.Equals(action, a, StringComparison.OrdinalIgnoreCase)) ? "active" : "";
@@ -20,18 +21,39 @@
         <a class="brand" asp-controller="Home" asp-action="Index">Розклад коледжу</a>
         @if (signedIn)
         {
+            @* Меню відповідає ролі; ті самі межі закривають політики [Authorize] і права ролі БД *@
             <nav class="nav">
-                <a asp-controller="Timetable" asp-action="Index" class="@Active("Timetable")">Розклад</a>
-                <a asp-controller="Workload" asp-action="Index" class="@Active("Workload", "Index")">Навантаження</a>
-                <a asp-controller="Workload" asp-action="Teachers" class="@Active("Workload", "Teachers")">Норми викладачів</a>
-                <a asp-controller="Teachers" asp-action="Index" class="@Active("Teachers")">Викладачі</a>
-                <a asp-controller="Groups" asp-action="Index" class="@Active("Groups")">Групи</a>
-                <a asp-controller="Classrooms" asp-action="Index" class="@Active("Classrooms")">Аудиторії</a>
-                <a asp-controller="Disciplines" asp-action="Index" class="@Active("Disciplines")">Дисципліни</a>
-                <a asp-controller="Analysis" asp-action="Index" class="@Active("Analysis")">Аналіз запитів</a>
+                @switch (role)
+                {
+                    case AppRole.Teacher:
+                        <a asp-controller="Cabinet" asp-action="Index" class="@Active("Cabinet")">Мій кабінет</a>
+                        break;
+                    case AppRole.Student:
+                        <a asp-controller="Student" asp-action="Index" class="@Active("Student")">Моя група</a>
+                        break;
+                    case AppRole.Viewer:
+                        <a asp-controller="Timetable" asp-action="Index" class="@Active("Timetable")">Розклад</a>
+                        break;
+                    default:
+                        <a asp-controller="Home" asp-action="Index" class="@Active("Home")">Огляд</a>
+                        <a asp-controller="Timetable" asp-action="Index" class="@Active("Timetable")">Розклад</a>
+                        <a asp-controller="Journal" asp-action="Index" class="@Active("Journal")">Журнал</a>
+                        <a asp-controller="Workload" asp-action="Index" class="@Active("Workload", "Index")">Навантаження</a>
+                        <a asp-controller="Workload" asp-action="Teachers" class="@Active("Workload", "Teachers")">Норми викладачів</a>
+                        @if (role == AppRole.Admin)
+                        {
+                            <a asp-controller="Teachers" asp-action="Index" class="@Active("Teachers")">Викладачі</a>
+                            <a asp-controller="Groups" asp-action="Index" class="@Active("Groups")">Групи</a>
+                            <a asp-controller="Classrooms" asp-action="Index" class="@Active("Classrooms")">Аудиторії</a>
+                            <a asp-controller="Disciplines" asp-action="Index" class="@Active("Disciplines")">Дисципліни</a>
+                            <a asp-controller="Analysis" asp-action="Index" class="@Active("Analysis")">Аналіз запитів</a>
+                            <a asp-controller="Users" asp-action="Index" class="@Active("Users")">Користувачі</a>
+                        }
+                        break;
+                }
             </nav>
             <div class="user">
-                <span>@User.DisplayName() · @User.AppRole().ToDisplayName()</span>
+                <span>@User.DisplayName() · <span class="role-tag">@role.ToDisplayName()</span></span>
                 <form asp-controller="Account" asp-action="Logout" method="post">
                     <button type="submit" class="btn-link">Вийти</button>
                 </form>

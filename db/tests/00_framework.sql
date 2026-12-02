@@ -104,3 +104,50 @@ RETURNS void LANGUAGE sql AS $$
     VALUES (p_suite, p_name, coalesce(p_ok, false),
             coalesce(p_detail, CASE WHEN p_ok THEN 'ok' ELSE 'умова не виконана' END))
 $$;
+
+-- Команда від імені ролі застосунку з ідентичністю користувача (timetable.app_user):
+-- перевіряє кількість змінених рядків — RLS «ховає» чужі рядки, тож UPDATE чужого = 0 рядків.
+-- Зміни зберігаються для наступних тестів (як у expect_ok).
+CREATE PROCEDURE test.expect_rows(p_suite text, p_name text, p_role text, p_app_user text,
+                                  p_sql text, p_rows integer)
+LANGUAGE plpgsql AS $$
+DECLARE
+    v_rows  integer;
+    v_state text;
+    v_msg   text;
+BEGIN
+    BEGIN
+        PERFORM set_config('timetable.app_user', p_app_user, true);
+        EXECUTE format('SET LOCAL ROLE %I', p_role);
+        EXECUTE p_sql;
+        GET DIAGNOSTICS v_rows = ROW_COUNT;
+        RESET ROLE;
+        INSERT INTO test.result (suite, name, ok, detail)
+        VALUES (p_suite, p_name, v_rows = p_rows,
+                format('змінено рядків: %s (очікувалось %s)', v_rows, p_rows));
+    EXCEPTION WHEN OTHERS THEN
+        GET STACKED DIAGNOSTICS v_state = RETURNED_SQLSTATE, v_msg = MESSAGE_TEXT;
+        INSERT INTO test.result (suite, name, ok, detail)
+        VALUES (p_suite, p_name, false, 'неочікувана помилка ' || v_state || ': ' || v_msg);
+    END;
+END;
+$$;
+
+-- Булевий запит від імені ролі застосунку (для test.check); помилка → NULL (тест провалено)
+CREATE FUNCTION test.as_role(p_role text, p_app_user text, p_sql text) RETURNS boolean
+LANGUAGE plpgsql AS $$
+DECLARE
+    v boolean;
+BEGIN
+    BEGIN
+        PERFORM set_config('timetable.app_user', p_app_user, true);
+        EXECUTE format('SET LOCAL ROLE %I', p_role);
+        EXECUTE p_sql INTO v;
+        RESET ROLE;
+    EXCEPTION WHEN OTHERS THEN
+        RAISE WARNING 'test.as_role(%): % %', p_role, SQLSTATE, SQLERRM;
+        v := NULL;
+    END;
+    RETURN v;
+END;
+$$;

@@ -228,14 +228,6 @@ public sealed class PerfRepository(UnitOfWork uow) : RepositoryBase(uow)
             """, new { runId, queryCode, variant }, ct);
 }
 
-public sealed class UserRepository(UnitOfWork uow) : RepositoryBase(uow)
-{
-    /// <summary>Перевірка пароля відбувається в БД (bcrypt, fn_app_login).</summary>
-    public Task<AppUserRow?> LoginAsync(string login, string password, CancellationToken ct = default) =>
-        QuerySingleOrDefaultAsync<AppUserRow>(
-            "SELECT id, login, display_name, role FROM fn_app_login(@login, @password)", new { login, password }, ct);
-}
-
 public sealed class DashboardRepository(UnitOfWork uow) : RepositoryBase(uow)
 {
     public Task<DashboardStats?> StatsAsync(int semesterId, CancellationToken ct = default) =>

@@ -1,6 +1,12 @@
 @if (TempData[Flash.SuccessKey] is string success)
 {
-    <div class="alert alert-ok"><p>@success</p></div>
+    <div class="alert alert-ok">
+        <p>@success</p>
+        @if (TempData[Flash.SecretKey] is string secret)
+        {
+            <p class="secret">Новий пароль: <code>@secret</code></p>
+        }
+    </div>
 }
 @if (TempData[Flash.WarningsKey] is string warnings)
 {

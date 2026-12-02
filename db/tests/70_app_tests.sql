@@ -5,6 +5,9 @@
 SELECT test.check('Застосунок', 'fn_app_upsert_user створює користувача з bcrypt-хешем',
     (SELECT timetable.fn_app_upsert_user('test.admin', 'Тестовий адміністратор', 'admin', 'Secret-123') > 0));
 
+SELECT test.check('Застосунок', 'Резервний адміністратор (правило «хоча б один активний адміністратор»)',
+    (SELECT timetable.fn_app_upsert_user('test.root', 'Резервний адміністратор', 'admin', 'Secret-123') > 0));
+
 SELECT test.check('Застосунок', 'Хеш пароля — bcrypt, а не відкритий текст',
     (SELECT password_hash LIKE '$2a$10$%' AND password_hash <> 'Secret-123' FROM app_user WHERE login = 'test.admin'));
 

@@ -1,7 +1,7 @@
 @model GroupIndexModel
 @{
     ViewData["Title"] = "Групи";
-    var canEdit = User.CanEditReference();
+    var canEdit = User.IsAdmin();
 }
 <div class="page-head">
     <div>

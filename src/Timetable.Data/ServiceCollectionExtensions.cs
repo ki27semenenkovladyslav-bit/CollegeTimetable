@@ -13,6 +13,7 @@ public static class ServiceCollectionExtensions
         builder.ConnectionStringBuilder.ApplicationName ??= "CollegeTimetable.Web";
         services.AddSingleton(builder.Build());
         services.AddScoped<IUnitOfWork, UnitOfWork>();
+        services.AddSingleton<AccountDirectory>();
         return services;
     }
 }

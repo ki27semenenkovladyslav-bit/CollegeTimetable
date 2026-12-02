@@ -6,7 +6,14 @@
 <div class="page-head">
     <div>
         <h1>Розклад</h1>
-        <p class="subtitle">Конфлікти викладача, групи (з підгрупами) й аудиторії відхиляють обмеження <code>EXCLUDE</code> у БД (SQLSTATE 23P01).</p>
+        @if (Model.CanEdit)
+        {
+            <p class="subtitle">Конфлікти викладача, групи (з підгрупами) й аудиторії відхиляють обмеження <code>EXCLUDE</code> у БД (SQLSTATE 23P01).</p>
+        }
+        else
+        {
+            <p class="subtitle">Розклад груп і аудиторій на семестр.</p>
+        }
     </div>
     @if (Model.CanEdit)
     {
@@ -29,7 +36,7 @@
     <div>
         <label for="mode">Розклад для</label>
         <select id="mode" name="mode" onchange="this.form.id.value='';this.form.submit()">
-            @foreach (var m in Enum.GetValues<GridMode>()) { <option value="@m" selected="@(m == Model.Mode)">@ModeLabel(m)</option> }
+            @foreach (var m in Model.Modes) { <option value="@m" selected="@(m == Model.Mode)">@ModeLabel(m)</option> }
         </select>
     </div>
     <div>
