@@ -2,7 +2,11 @@ using Timetable.Domain;
 
 namespace Timetable.Data.Repositories;
 
-/// <summary>Стовпці представлення v_lesson для <see cref="LessonView"/>.</summary>
+/// <summary>
+/// SQL занять журналу для <see cref="LessonView"/>. Форма запитів — за результатами лабораторії
+/// (perf/queries/q8_teacher_week): v_lesson об'єднує 14 таблиць — більше за from_collapse_limit = 8,
+/// тому вкладене v_timetable планується окремо від вибіркових умов зовнішнього запиту.
+/// </summary>
 internal static class LessonSql
 {
     public const string Columns = """
@@ -10,6 +14,28 @@ internal static class LessonSql
         l.pair_no, l.starts_at, l.ends_at, l.week_kind, l.group_id, l.group_code, l.subgroup_no, l.discipline,
         l.discipline_short, l.lesson_type_code, l.lesson_type, l.teacher_id, l.teacher, l.substitute_teacher_id,
         l.substitute, l.classroom_id, l.classroom
+        """;
+
+    /// <summary>
+    /// Заміни, які проводить викладач <paramref name="substitute"/> за період @from…@to: спершу заняття
+    /// за частковим індексом ix_occurrence_substitute, потім рядок розкладу кожного через
+    /// LATERAL (… OFFSET 0) — «бар'єр» не дає злити підзапит, тож v_timetable читається за первинними
+    /// ключами, а не будується для всіх слотів (у лабораторії: 123 мс → 1,8 мс).
+    /// Стовпці — у тому самому порядку, що й <see cref="Columns"/>.
+    /// </summary>
+    /// <param name="substitute">SQL-вираз викладача — лише константи цього класу викликачів
+    /// (<c>@teacherId</c> або <c>(SELECT fn_app_teacher_id())</c>), не дані користувача.</param>
+    /// <param name="extraColumns">Додаткові стовпці (напр. <c>, o.note</c> у журналі диспетчера).</param>
+    public static string Substitutions(string substitute, string extraColumns = "") => $"""
+        SELECT o.id, o.lesson_date, o.status::text AS status, fn_status_name(o.status) AS status_name, t.slot_id,
+               t.semester_id, t.day_of_week, t.pair_no, t.starts_at, t.ends_at, t.week_kind, t.group_id,
+               t.group_code, t.subgroup_no, t.discipline, t.discipline_short, t.lesson_type_code, t.lesson_type,
+               t.teacher_id, t.teacher, o.substitute_teacher_id, st.short_name AS substitute, t.classroom_id,
+               t.classroom{extraColumns}
+        FROM lesson_occurrence o
+        JOIN teacher st ON st.id = o.substitute_teacher_id
+        CROSS JOIN LATERAL (SELECT * FROM v_timetable vt WHERE vt.slot_id = o.slot_id OFFSET 0) t
+        WHERE o.substitute_teacher_id = {substitute} AND o.lesson_date BETWEEN @from AND @to
         """;
 }
 
@@ -94,26 +120,28 @@ public sealed class JournalRepository(UnitOfWork uow) : RepositoryBase(uow)
         JOIN lesson_occurrence o ON o.id = l.id
         """;
 
-    public Task<IReadOnlyList<LessonView>> GroupDayAsync(DateOnly date, int groupId, CancellationToken ct = default) =>
+    /// <summary>
+    /// Заняття групи за день. Предикат semester_id (семестр дати знає застосунок) обмежує слоти групи
+    /// одним семестром — без нього обходяться слоти всіх років навчання групи.
+    /// </summary>
+    public Task<IReadOnlyList<LessonView>> GroupDayAsync(DateOnly date, int groupId, int semesterId, CancellationToken ct = default) =>
         QueryAsync<LessonView>($"""
             {WithNote}
-            WHERE l.lesson_date = @date AND l.group_id = @groupId
+            WHERE l.lesson_date = @date AND l.group_id = @groupId AND l.semester_id = @semesterId
             ORDER BY l.pair_no, l.subgroup_no NULLS FIRST
-            """, new { date, groupId }, ct);
+            """, new { date, groupId, semesterId }, ct);
 
-    /// <summary>Заняття викладача за день: власні пари й заміни (UNION ALL — кожна гілка йде своїм індексом).</summary>
-    public Task<IReadOnlyList<LessonView>> TeacherDayAsync(DateOnly date, int teacherId, CancellationToken ct = default) =>
+    /// <summary>Заняття викладача за день: власні пари (слоти семестру) і заміни — кожна гілка своїм індексом.</summary>
+    public Task<IReadOnlyList<LessonView>> TeacherDayAsync(DateOnly date, int teacherId, int semesterId, CancellationToken ct = default) =>
         QueryAsync<LessonView>($"""
             SELECT * FROM (
-                {WithNote} WHERE l.lesson_date = @date AND l.teacher_id = @teacherId
+                {WithNote}
+                WHERE l.lesson_date = @date AND l.teacher_id = @teacherId AND l.semester_id = @semesterId
                 UNION ALL
-                {WithNote} WHERE l.lesson_date = @date AND l.substitute_teacher_id = @teacherId
+                {LessonSql.Substitutions("@teacherId", ", o.note")}
             ) x
             ORDER BY pair_no, group_code
-            """, new { date, teacherId }, ct);
-
-    public Task<LessonView?> GetAsync(long id, CancellationToken ct = default) =>
-        QuerySingleOrDefaultAsync<LessonView>($"{WithNote} WHERE l.id = @id", new { id }, ct);
+            """, new { date, from = date, to = date, teacherId, semesterId }, ct);
 
     public Task<IReadOnlyList<SubstituteCandidate>> CandidatesAsync(long occurrenceId, CancellationToken ct = default) =>
         QueryAsync<SubstituteCandidate>(
@@ -161,18 +189,21 @@ public sealed class CabinetRepository(UnitOfWork uow) : RepositoryBase(uow)
             ORDER BY term, discipline, group_code, lesson_type_code, subgroup_no NULLS FIRST
             """, new { academicYearId }, ct);
 
-    /// <summary>Власні заняття й заміни за тиждень.</summary>
-    public Task<IReadOnlyList<LessonView>> WeekAsync(DateOnly from, DateOnly to, CancellationToken ct = default) =>
+    /// <summary>
+    /// Власні заняття (слоти семестру тижня) і заміни за тиждень — запит із лабораторії
+    /// (perf/queries/q8_teacher_week/03_semester_lateral_fence.sql).
+    /// </summary>
+    public Task<IReadOnlyList<LessonView>> WeekAsync(DateOnly from, DateOnly to, int semesterId, CancellationToken ct = default) =>
         QueryAsync<LessonView>($"""
             SELECT * FROM (
                 SELECT {LessonSql.Columns} FROM v_lesson l
-                WHERE l.teacher_id = (SELECT fn_app_teacher_id()) AND l.lesson_date BETWEEN @from AND @to
+                WHERE l.teacher_id = (SELECT fn_app_teacher_id()) AND l.semester_id = @semesterId
+                  AND l.lesson_date BETWEEN @from AND @to
                 UNION ALL
-                SELECT {LessonSql.Columns} FROM v_lesson l
-                WHERE l.substitute_teacher_id = (SELECT fn_app_teacher_id()) AND l.lesson_date BETWEEN @from AND @to
+                {LessonSql.Substitutions("(SELECT fn_app_teacher_id())")}
             ) x
             ORDER BY lesson_date, pair_no
-            """, new { from, to }, ct);
+            """, new { from, to, semesterId }, ct);
 
     /// <summary>
     /// Статус власного заняття. Політика RLS пропускає лише власні заняття (чуже → 0 рядків)
@@ -196,13 +227,15 @@ public sealed class StudentRepository(UnitOfWork uow) : RepositoryBase(uow)
             LIMIT 1
             """, new { date }, ct);
 
-    public Task<IReadOnlyList<LessonView>> WeekAsync(DateOnly from, DateOnly to, CancellationToken ct = default) =>
+    /// <summary>Заняття групи за тиждень; semester_id обмежує слоти групи семестром тижня (×3,5 за замірами).</summary>
+    public Task<IReadOnlyList<LessonView>> WeekAsync(DateOnly from, DateOnly to, int semesterId, CancellationToken ct = default) =>
         QueryAsync<LessonView>($"""
             SELECT {LessonSql.Columns}
             FROM v_lesson l
-            WHERE l.group_id = (SELECT fn_app_group_id()) AND l.lesson_date BETWEEN @from AND @to
+            WHERE l.group_id = (SELECT fn_app_group_id()) AND l.semester_id = @semesterId
+              AND l.lesson_date BETWEEN @from AND @to
             ORDER BY l.lesson_date, l.pair_no, l.subgroup_no NULLS FIRST
-            """, new { from, to }, ct);
+            """, new { from, to, semesterId }, ct);
 
     public Task<IReadOnlyList<GroupDisciplineRow>> DisciplinesAsync(int semesterId, CancellationToken ct = default) =>
         QueryAsync<GroupDisciplineRow>("""

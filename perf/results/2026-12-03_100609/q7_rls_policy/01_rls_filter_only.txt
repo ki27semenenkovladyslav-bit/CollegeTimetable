@@ -1,0 +1,36 @@
+Update on lesson_occurrence  (cost=0.43..38937.96 rows=0 width=0) (actual time=27.884..27.886 rows=0.00 loops=1)
+  Buffers: shared hit=12666
+  ->  Index Scan using uq_occurrence on lesson_occurrence  (cost=0.43..38937.96 rows=2226 width=10) (actual time=23.951..27.583 rows=41.00 loops=1)
+        Index Cond: ((lesson_date >= '2026-12-07'::date) AND (lesson_date <= '2026-12-19'::date))
+        Filter: ((status <> 'replaced'::lesson_status) AND (ANY (slot_id = (hashed SubPlan 8).col1)))
+        Rows Removed by Filter: 7071
+        Index Searches: 1
+        Buffers: shared hit=12395
+        SubPlan 8
+          ->  Bitmap Heap Scan on schedule_slot s_1  (cost=4.13..183.48 rows=180 width=4) (actual time=0.131..0.150 rows=23.00 loops=1)
+                Recheck Cond: (teacher_id = (InitPlan 7).col1)
+                Heap Blocks: exact=16
+                Buffers: shared hit=66
+                InitPlan 7
+                  ->  Result  (cost=0.00..0.26 rows=1 width=4) (actual time=0.386..0.386 rows=1.00 loops=1)
+                        Buffers: shared hit=28
+                ->  Bitmap Index Scan on ex_slot_teacher  (cost=0.00..3.83 rows=180 width=0) (actual time=0.123..0.123 rows=23.00 loops=1)
+                      Index Cond: (teacher_id = (InitPlan 7).col1)
+                      Index Searches: 1
+                      Buffers: shared hit=50
+  SubPlan 2
+    ->  Index Scan using pk_schedule_slot on schedule_slot s  (cost=0.55..2.77 rows=1 width=0) (actual time=0.003..0.003 rows=1.00 loops=41)
+          Index Cond: (id = lesson_occurrence.slot_id)
+          Filter: (teacher_id = (InitPlan 1).col1)
+          Index Searches: 41
+          Buffers: shared hit=124
+          InitPlan 1
+            ->  Result  (cost=0.00..0.26 rows=1 width=4) (actual time=0.056..0.056 rows=1.00 loops=1)
+                  Buffers: shared hit=1
+Settings: effective_cache_size = '1GB', random_page_cost = '1.1', search_path = 'timetable, ext, public'
+Planning:
+  Buffers: shared hit=220
+Planning Time: 0.724 ms
+Trigger trg_occurrence_audit_upd: time=1.374 calls=1
+Trigger trg_occurrence_validate_upd: time=3.152 calls=1
+Execution Time: 33.018 ms

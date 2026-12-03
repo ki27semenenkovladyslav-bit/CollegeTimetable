@@ -1,0 +1,8 @@
+run_id,query_code,variant,median_ms,min_ms,max_ms,cold_ms,planning_ms,shared_hit,cold_shared_read,temp_written,actual_rows,top_node
+3,q7_rls_policy,01_rls_filter_only,32.384,29.398,34.568,78.509,0.577,12666,5352,0,0.00,ModifyTable
+3,q7_rls_policy,02_explicit_own_slots,4.56,4.501,6.626,7.534,0.891,596,139,0,0.00,ModifyTable
+3,q8_teacher_week,01_view_union_all,122.71,113.826,135.512,154.375,9.447,7169,3432,0,13.00,Sort
+3,q8_teacher_week,02_collapse_limits,3.631,2.999,5.016,12.168,133.577,1713,733,0,13.00,Sort
+3,q8_teacher_week,03_semester_lateral_fence,1.822,1.381,2.146,3.457,7.851,449,103,0,13.00,Sort
+3,q9_teacher_load,01_view_filter,116.179,111.949,122.142,141.862,3.104,5760,11750,0,13.00,Sort
+3,q9_teacher_load,02_lateral_per_teacher,13.103,11.335,15.856,100.246,2.571,14821,6401,0,13.00,Sort

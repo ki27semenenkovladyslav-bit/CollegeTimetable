@@ -33,8 +33,8 @@ public sealed class JournalController(IUnitOfWork uow) : AppController(uow)
 
         IReadOnlyList<LessonView> lessons = entityId is null ? []
             : mode == GridMode.Teacher
-                ? await Uow.Journal.TeacherDayAsync(day, entityId.Value)
-                : await Uow.Journal.GroupDayAsync(day, entityId.Value);
+                ? await Uow.Journal.TeacherDayAsync(day, entityId.Value, semesterId)
+                : await Uow.Journal.GroupDayAsync(day, entityId.Value, semesterId);
 
         return View(new JournalPageModel
         {
@@ -103,7 +103,7 @@ public sealed class CabinetController(IUnitOfWork uow) : AppController(uow)
                 Monday = monday,
                 Today = today,
                 Pairs = await Uow.Calendar.GetPairsAsync(),
-                Lessons = await Uow.Cabinet.WeekAsync(monday, monday.AddDays(5)),
+                Lessons = await Uow.Cabinet.WeekAsync(monday, monday.AddDays(5), semesterId ?? 0),
                 Week = await Uow.Calendar.GetWeekAsync(monday),
                 TeacherPerspective = true,
                 MeTeacherId = me?.Id
@@ -167,7 +167,7 @@ public sealed class StudentController(IUnitOfWork uow) : AppController(uow)
                 Monday = monday,
                 Today = today,
                 Pairs = await Uow.Calendar.GetPairsAsync(),
-                Lessons = await Uow.Student.WeekAsync(monday, monday.AddDays(5)),
+                Lessons = await Uow.Student.WeekAsync(monday, monday.AddDays(5), semesterId),
                 Week = await Uow.Calendar.GetWeekAsync(monday)
             },
             Disciplines = await Uow.Student.DisciplinesAsync(semesterId),

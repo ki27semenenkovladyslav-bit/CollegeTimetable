@@ -236,8 +236,9 @@ public sealed partial class AnalysisController(IUnitOfWork uow, IWebHostEnvironm
             sql = await System.IO.File.ReadAllTextAsync(file);
         }
 
-        using var document = JsonDocument.Parse(plan);
-        return Json(new { plan = document.RootElement.Clone(), sql });
+        // План — готовий JSON із БД (jsonb::text): віддаємо як є, без повторного розбору. Дерево плану
+        // з 14 таблицями глибше за ліміт вкладеності серіалізатора (32), тож JsonDocument → Json() падав.
+        return Content($$"""{"plan":{{plan}},"sql":{{JsonSerializer.Serialize(sql)}}}""", "application/json; charset=utf-8");
     }
 
     [GeneratedRegex("^[a-z0-9_]+$")]

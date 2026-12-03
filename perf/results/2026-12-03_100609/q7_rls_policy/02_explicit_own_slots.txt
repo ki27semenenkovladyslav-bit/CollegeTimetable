@@ -1,0 +1,45 @@
+Update on lesson_occurrence  (cost=4.56..1157.38 rows=0 width=0) (actual time=1.490..1.491 rows=0.00 loops=1)
+  Buffers: shared hit=596
+  InitPlan 5
+    ->  Result  (cost=0.00..0.26 rows=1 width=4) (actual time=0.228..0.228 rows=1.00 loops=1)
+          Buffers: shared hit=28
+  ->  Nested Loop  (cost=4.30..1157.12 rows=4 width=16) (actual time=0.850..1.285 rows=41.00 loops=1)
+        Buffers: shared hit=328
+        ->  Bitmap Heap Scan on schedule_slot s  (cost=3.87..183.22 rows=180 width=10) (actual time=0.800..0.856 rows=23.00 loops=1)
+              Recheck Cond: (teacher_id = (InitPlan 5).col1)
+              Heap Blocks: exact=16
+              Buffers: shared hit=94
+              ->  Bitmap Index Scan on ex_slot_teacher  (cost=0.00..3.83 rows=180 width=0) (actual time=0.791..0.791 rows=23.00 loops=1)
+                    Index Cond: (teacher_id = (InitPlan 5).col1)
+                    Index Searches: 1
+                    Buffers: shared hit=78
+        ->  Index Scan using uq_occurrence on lesson_occurrence  (cost=0.43..5.40 rows=1 width=10) (actual time=0.012..0.018 rows=1.78 loops=23)
+              Index Cond: ((slot_id = s.id) AND (lesson_date >= '2026-12-07'::date) AND (lesson_date <= '2026-12-19'::date))
+              Filter: ((status <> 'replaced'::lesson_status) AND EXISTS(SubPlan 7))
+              Index Searches: 23
+              Buffers: shared hit=234
+              SubPlan 7
+                ->  Index Scan using pk_schedule_slot on schedule_slot s_2  (cost=0.55..2.77 rows=1 width=0) (actual time=0.001..0.001 rows=1.00 loops=41)
+                      Index Cond: (id = lesson_occurrence.slot_id)
+                      Filter: (teacher_id = (InitPlan 6).col1)
+                      Index Searches: 41
+                      Buffers: shared hit=124
+                      InitPlan 6
+                        ->  Result  (cost=0.00..0.26 rows=1 width=4) (actual time=0.011..0.011 rows=1.00 loops=1)
+                              Buffers: shared hit=1
+  SubPlan 2
+    ->  Index Scan using pk_schedule_slot on schedule_slot s_1  (cost=0.55..2.77 rows=1 width=0) (actual time=0.001..0.001 rows=1.00 loops=41)
+          Index Cond: (id = lesson_occurrence.slot_id)
+          Filter: (teacher_id = (InitPlan 1).col1)
+          Index Searches: 41
+          Buffers: shared hit=124
+          InitPlan 1
+            ->  Result  (cost=0.00..0.26 rows=1 width=4) (actual time=0.009..0.009 rows=1.00 loops=1)
+                  Buffers: shared hit=1
+Settings: effective_cache_size = '1GB', random_page_cost = '1.1', search_path = 'timetable, ext, public'
+Planning:
+  Buffers: shared hit=349
+Planning Time: 0.943 ms
+Trigger trg_occurrence_audit_upd: time=0.761 calls=1
+Trigger trg_occurrence_validate_upd: time=2.553 calls=1
+Execution Time: 5.354 ms

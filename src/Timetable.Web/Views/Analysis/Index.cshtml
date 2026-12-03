@@ -89,7 +89,7 @@ else
             <thead>
             <tr>
                 <th>Варіант</th><th class="num">Медіана, мс</th><th class="num">Мін–макс</th><th class="num">Холодний</th>
-                <th class="num">Прискорення</th><th class="num">Shared hit</th><th class="num">Read (холодний)</th>
+                <th class="num" title="Медіана часу планування (теплі запуски)">Планування</th><th class="num">Прискорення</th><th class="num">Shared hit</th><th class="num">Read (холодний)</th>
                 <th class="num">Temp written</th><th>Кореневий вузол</th><th>Нові об'єкти</th>
             </tr>
             </thead>
@@ -102,6 +102,7 @@ else
                     <td class="num"><strong>@Ms(v.MedianMs)</strong></td>
                     <td class="num muted">@Ms(v.MinMs)–@Ms(v.MaxMs)</td>
                     <td class="num">@Ms(v.ColdMs)</td>
+                    <td class="num @(v.PlanningMs > v.MedianMs ? "misestimate" : "")" title="@(v.PlanningMs > v.MedianMs ? "Планування довше за виконання" : "")">@Ms(v.PlanningMs)</td>
                     <td class="num">
                         @if (speedup >= 1.5m) { <span class="badge badge-ok">×@speedup.ToString("0.#")</span> }
                         else if (speedup > 0 && speedup < 0.9m) { <span class="badge badge-danger">×@speedup.ToString("0.#")</span> }

@@ -91,12 +91,13 @@ BEGIN
                     r.data_volume ->> 'workload_assignment', r.data_volume ->> 'teacher',
                     r.data_volume ->> 'study_group', r.data_volume ->> 'db_size')
           || format(E'- Метод: для кожного варіанта 1 «холодний» запуск (після pg_buffercache_evict_all()) '
-                    'і %s «теплих»; у таблиці — медіана теплих запусків. Буфери — 8 КБ сторінки.\n\n', r.runs);
+                    'і %s «теплих»; у таблиці — медіана теплих запусків (окремо — медіана часу планування; '
+                    'прискорення — за часом виконання). Буфери — 8 КБ сторінки.\n\n', r.runs);
 
     FOR q IN SELECT DISTINCT query_code FROM perf.measurement WHERE run_id = p_run ORDER BY 1 LOOP
         v_out := v_out || format(E'## %s\n\n', q.query_code)
-              || E'| Варіант | Медіана, мс | Мін–макс, мс | Холодний, мс | Прискорення | Shared hit | Shared read (холодний) | Temp written | Кореневий вузол | Нові об''єкти |\n'
-              || E'|---|---:|---:|---:|---:|---:|---:|---:|---|---|\n';
+              || E'| Варіант | Медіана, мс | Мін–макс, мс | Холодний, мс | Планування, мс | Прискорення | Shared hit | Shared read (холодний) | Temp written | Кореневий вузол | Нові об''єкти |\n'
+              || E'|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|\n';
         v_base := NULL;
         FOR v IN SELECT * FROM perf.v_summary WHERE run_id = p_run AND query_code = q.query_code ORDER BY variant LOOP
             v_base := coalesce(v_base, v.median_ms);
@@ -104,11 +105,12 @@ BEGIN
             INTO v_objs
             FROM perf.artifact a
             WHERE a.run_id = p_run AND a.query_code = q.query_code AND a.variant = v.variant;
-            v_out := v_out || format(E'| %s | %s | %s–%s | %s | ×%s | %s | %s | %s | %s | %s |\n',
+            v_out := v_out || format(E'| %s | %s | %s–%s | %s | %s | ×%s | %s | %s | %s | %s | %s |\n',
                          v.variant,
                          round(v.median_ms, 2),
                          round(v.min_ms, 2), round(v.max_ms, 2),
                          round(v.cold_ms, 2),
+                         round(v.planning_ms, 2),
                          round(v_base / nullif(v.median_ms, 0), 1),
                          v.shared_hit, v.cold_shared_read, v.temp_written,
                          v.top_node,

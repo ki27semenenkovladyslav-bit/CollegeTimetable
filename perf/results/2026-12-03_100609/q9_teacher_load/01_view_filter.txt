@@ -1,0 +1,180 @@
+Sort  (cost=23477.28..23477.32 rows=13 width=94) (actual time=132.851..135.488 rows=13.00 loops=1)
+  Sort Key: v_teacher_load.academic_year_id
+  Sort Method: quicksort  Memory: 26kB
+  Buffers: shared hit=6324 read=6782
+  I/O Timings: shared read=2.092
+  InitPlan 1
+    ->  Seq Scan on teacher  (cost=0.00..31.51 rows=1 width=4) (actual time=0.091..0.142 rows=1.00 loops=1)
+          Filter: (full_name = 'Бабенко Григорій Миколайович'::text)
+          Rows Removed by Filter: 520
+          Buffers: shared hit=25
+  ->  Subquery Scan on v_teacher_load  (cost=23416.04..23445.53 rows=13 width=94) (actual time=132.695..135.469 rows=13.00 loops=1)
+        Buffers: shared hit=6324 read=6782
+        I/O Timings: shared read=2.092
+        ->  Nested Loop  (cost=23416.04..23445.40 rows=13 width=176) (actual time=132.694..135.466 rows=13.00 loops=1)
+              Buffers: shared hit=6324 read=6782
+              I/O Timings: shared read=2.092
+              ->  Nested Loop  (cost=0.28..3.51 rows=1 width=15) (actual time=0.181..0.186 rows=1.00 loops=1)
+                    Buffers: shared hit=29
+                    ->  Seq Scan on policy p  (cost=0.00..1.01 rows=1 width=6) (actual time=0.027..0.028 rows=1.00 loops=1)
+                          Buffers: shared hit=1
+                    ->  Index Scan using uq_teacher_commission on teacher t  (cost=0.28..2.49 rows=1 width=9) (actual time=0.007..0.011 rows=1.00 loops=1)
+                          Index Cond: (id = (InitPlan 1).col1)
+                          Index Searches: 1
+                          Buffers: shared hit=3
+              ->  Hash Join  (cost=23415.77..23441.27 rows=13 width=26) (actual time=132.504..135.263 rows=13.00 loops=1)
+                    Hash Cond: (a.academic_year_id = y.id)
+                    Buffers: shared hit=6295 read=6782
+                    I/O Timings: shared read=2.092
+                    ->  Merge Left Join  (cost=23414.48..23439.93 rows=13 width=26) (actual time=132.477..135.231 rows=13.00 loops=1)
+                          Merge Cond: (a.academic_year_id = s_2.academic_year_id)
+                          Buffers: shared hit=6294 read=6782
+                          I/O Timings: shared read=2.092
+                          ->  Merge Left Join  (cost=764.06..764.32 rows=13 width=22) (actual time=2.856..2.875 rows=13.00 loops=1)
+                                Merge Cond: (a.academic_year_id = tt.academic_year_id)
+                                Buffers: shared hit=1774
+                                ->  Sort  (cost=731.36..731.40 rows=13 width=18) (actual time=1.215..1.223 rows=13.00 loops=1)
+                                      Sort Key: a.academic_year_id
+                                      Sort Method: quicksort  Memory: 25kB
+                                      Buffers: shared hit=1652
+                                      ->  Subquery Scan on a  (cost=730.77..731.12 rows=13 width=18) (actual time=1.202..1.210 rows=13.00 loops=1)
+                                            Buffers: shared hit=1652
+                                            ->  HashAggregate  (cost=730.77..730.99 rows=13 width=18) (actual time=1.201..1.209 rows=13.00 loops=1)
+                                                  Group Key: s.academic_year_id
+                                                  Batches: 1  Memory Usage: 32kB
+                                                  Buffers: shared hit=1652
+                                                  ->  Hash Join  (cost=6.41..728.35 rows=242 width=9) (actual time=0.104..1.130 rows=507.00 loops=1)
+                                                        Hash Cond: (w.semester_id = s.id)
+                                                        Buffers: shared hit=1652
+                                                        ->  Hash Join  (cost=4.82..726.02 rows=242 width=9) (actual time=0.079..1.047 rows=507.00 loops=1)
+                                                              Hash Cond: (ci.lesson_type_id = lt.id)
+                                                              Buffers: shared hit=1651
+                                                              ->  Nested Loop  (cost=3.69..723.81 rows=242 width=10) (actual time=0.054..0.963 rows=507.00 loops=1)
+                                                                    Buffers: shared hit=1650
+                                                                    ->  Bitmap Heap Scan on workload_assignment w  (cost=3.39..236.29 rows=242 width=12) (actual time=0.042..0.189 rows=507.00 loops=1)
+                                                                          Recheck Cond: (teacher_id = (InitPlan 1).col1)
+                                                                          Heap Blocks: exact=125
+                                                                          Buffers: shared hit=129
+                                                                          ->  Bitmap Index Scan on ix_wa_teacher_semester  (cost=0.00..3.33 rows=242 width=0) (actual time=0.030..0.030 rows=507.00 loops=1)
+                                                                                Index Cond: (teacher_id = (InitPlan 1).col1)
+                                                                                Index Searches: 1
+                                                                                Buffers: shared hit=4
+                                                                    ->  Index Scan using pk_curriculum_item on curriculum_item ci  (cost=0.29..2.01 rows=1 width=6) (actual time=0.001..0.001 rows=1.00 loops=507)
+                                                                          Index Cond: (id = w.curriculum_item_id)
+                                                                          Index Searches: 507
+                                                                          Buffers: shared hit=1521
+                                                              ->  Hash  (cost=1.06..1.06 rows=6 width=3) (actual time=0.010..0.010 rows=6.00 loops=1)
+                                                                    Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                                                                    Buffers: shared hit=1
+                                                                    ->  Seq Scan on lesson_type lt  (cost=0.00..1.06 rows=6 width=3) (actual time=0.006..0.007 rows=6.00 loops=1)
+                                                                          Buffers: shared hit=1
+                                                        ->  Hash  (cost=1.26..1.26 rows=26 width=4) (actual time=0.007..0.008 rows=26.00 loops=1)
+                                                              Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                                                              Buffers: shared hit=1
+                                                              ->  Seq Scan on semester s  (cost=0.00..1.26 rows=26 width=4) (actual time=0.002..0.003 rows=26.00 loops=1)
+                                                                    Buffers: shared hit=1
+                                ->  Sort  (cost=32.69..32.73 rows=13 width=10) (actual time=1.639..1.646 rows=13.00 loops=1)
+                                      Sort Key: tt.academic_year_id
+                                      Sort Method: quicksort  Memory: 25kB
+                                      Buffers: shared hit=122
+                                      ->  Subquery Scan on tt  (cost=32.16..32.45 rows=13 width=10) (actual time=1.624..1.630 rows=13.00 loops=1)
+                                            Buffers: shared hit=122
+                                            ->  HashAggregate  (cost=32.16..32.32 rows=13 width=10) (actual time=1.623..1.629 rows=13.00 loops=1)
+                                                  Group Key: s_1.academic_year_id
+                                                  Batches: 1  Memory Usage: 32kB
+                                                  Buffers: shared hit=122
+                                                  ->  Nested Loop  (cost=19.75..29.01 rows=180 width=30) (actual time=0.662..1.572 rows=352.00 loops=1)
+                                                        Buffers: shared hit=122
+                                                        ->  Seq Scan on policy p_1  (cost=0.00..1.01 rows=1 width=2) (actual time=0.004..0.005 rows=1.00 loops=1)
+                                                              Buffers: shared hit=1
+                                                        ->  Hash Join  (cost=19.75..26.20 rows=180 width=28) (actual time=0.656..1.543 rows=352.00 loops=1)
+                                                              Hash Cond: (s_1.id = tw.semester_id)
+                                                              Buffers: shared hit=121
+                                                              ->  Hash Join  (cost=1.86..7.77 rows=180 width=24) (actual time=0.554..1.404 rows=352.00 loops=1)
+                                                                    Hash Cond: (sl.semester_id = s_1.id)
+                                                                    Buffers: shared hit=118
+                                                                    ->  Index Only Scan using ex_slot_teacher on schedule_slot sl  (cost=0.28..5.63 rows=180 width=20) (actual time=0.531..1.344 rows=352.00 loops=1)
+                                                                          Index Cond: (teacher_id = (InitPlan 1).col1)
+                                                                          Heap Fetches: 0
+                                                                          Index Searches: 1
+                                                                          Buffers: shared hit=117
+                                                                    ->  Hash  (cost=1.26..1.26 rows=26 width=4) (actual time=0.008..0.009 rows=26.00 loops=1)
+                                                                          Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                                                                          Buffers: shared hit=1
+                                                                          ->  Seq Scan on semester s_1  (cost=0.00..1.26 rows=26 width=4) (actual time=0.003..0.004 rows=26.00 loops=1)
+                                                                                Buffers: shared hit=1
+                                                              ->  Hash  (cost=17.56..17.56 rows=26 width=10) (actual time=0.083..0.085 rows=26.00 loops=1)
+                                                                    Buckets: 1024  Batches: 1  Memory Usage: 10kB
+                                                                    Buffers: shared hit=3
+                                                                    ->  Subquery Scan on tw  (cost=16.91..17.56 rows=26 width=10) (actual time=0.075..0.080 rows=26.00 loops=1)
+                                                                          Buffers: shared hit=3
+                                                                          ->  HashAggregate  (cost=16.91..17.30 rows=26 width=10) (actual time=0.075..0.077 rows=26.00 loops=1)
+                                                                                Group Key: w_1.semester_id
+                                                                                Batches: 1  Memory Usage: 32kB
+                                                                                Buffers: shared hit=3
+                                                                                ->  Seq Scan on study_week w_1  (cost=0.00..7.55 rows=416 width=4) (actual time=0.005..0.027 rows=416.00 loops=1)
+                                                                                      Filter: is_teaching
+                                                                                      Rows Removed by Filter: 39
+                                                                                      Buffers: shared hit=3
+                          ->  Materialize  (cost=22650.42..22675.42 rows=13 width=10) (actual time=129.618..132.350 rows=13.00 loops=1)
+                                Storage: Memory  Maximum Storage: 17kB
+                                Buffers: shared hit=4520 read=6782
+                                I/O Timings: shared read=2.092
+                                ->  Finalize GroupAggregate  (cost=22650.42..22675.26 rows=13 width=10) (actual time=129.611..132.340 rows=13.00 loops=1)
+                                      Group Key: s_2.academic_year_id
+                                      Buffers: shared hit=4520 read=6782
+                                      I/O Timings: shared read=2.092
+                                      InitPlan 2
+                                        ->  Seq Scan on policy  (cost=0.00..1.01 rows=1 width=2) (actual time=0.030..0.031 rows=1.00 loops=1)
+                                              Buffers: shared hit=1
+                                      ->  Gather Merge  (cost=22649.41..22673.90 rows=31 width=18) (actual time=129.561..132.296 rows=39.00 loops=1)
+                                            Workers Planned: 2
+                                            Workers Launched: 2
+                                            Buffers: shared hit=4519 read=6782
+                                            I/O Timings: shared read=2.092
+                                            ->  Partial GroupAggregate  (cost=21649.38..21670.30 rows=13 width=18) (actual time=125.180..125.296 rows=13.00 loops=3)
+                                                  Group Key: s_2.academic_year_id
+                                                  Buffers: shared hit=4519 read=6782
+                                                  I/O Timings: shared read=2.092
+                                                  ->  Sort  (cost=21649.38..21656.31 rows=2771 width=10) (actual time=125.159..125.204 rows=1658.33 loops=3)
+                                                        Sort Key: s_2.academic_year_id
+                                                        Sort Method: quicksort  Memory: 87kB
+                                                        Buffers: shared hit=4519 read=6782
+                                                        I/O Timings: shared read=2.092
+                                                        Worker 0:  Sort Method: quicksort  Memory: 87kB
+                                                        Worker 1:  Sort Method: quicksort  Memory: 89kB
+                                                        ->  Hash Join  (cost=2314.74..21490.94 rows=2771 width=10) (actual time=10.146..124.538 rows=1658.33 loops=3)
+                                                              Hash Cond: (sl_1.semester_id = s_2.id)
+                                                              Buffers: shared hit=4503 read=6782
+                                                              I/O Timings: shared read=2.092
+                                                              ->  Parallel Hash Join  (cost=2313.16..21480.89 rows=2771 width=10) (actual time=10.113..124.026 rows=1658.33 loops=3)
+                                                                    Hash Cond: (o.slot_id = sl_1.id)
+                                                                    Join Filter: (COALESCE(o.substitute_teacher_id, sl_1.teacher_id) = (InitPlan 1).col1)
+                                                                    Rows Removed by Join Filter: 442348
+                                                                    Buffers: shared hit=4500 read=6782
+                                                                    I/O Timings: shared read=2.092
+                                                                    ->  Parallel Seq Scan on lesson_occurrence o  (cost=0.00..17712.92 rows=554214 width=8) (actual time=0.241..47.735 rows=444006.00 loops=3)
+                                                                          Filter: (status = ANY ('{conducted,replaced}'::lesson_status[]))
+                                                                          Rows Removed by Filter: 35989
+                                                                          Buffers: shared hit=3431 read=6782
+                                                                          I/O Timings: shared read=2.092
+                                                                    ->  Parallel Hash  (cost=1621.96..1621.96 rows=55296 width=10) (actual time=9.159..9.160 rows=31334.33 loops=3)
+                                                                          Buckets: 131072  Batches: 1  Memory Usage: 5472kB
+                                                                          Buffers: shared hit=1069
+                                                                          ->  Parallel Seq Scan on schedule_slot sl_1  (cost=0.00..1621.96 rows=55296 width=10) (actual time=0.005..2.490 rows=31334.33 loops=3)
+                                                                                Buffers: shared hit=1069
+                                                              ->  Hash  (cost=1.26..1.26 rows=26 width=4) (actual time=0.016..0.017 rows=26.00 loops=3)
+                                                                    Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                                                                    Buffers: shared hit=3
+                                                                    ->  Seq Scan on semester s_2  (cost=0.00..1.26 rows=26 width=4) (actual time=0.009..0.010 rows=26.00 loops=3)
+                                                                          Buffers: shared hit=3
+                    ->  Hash  (cost=1.13..1.13 rows=13 width=2) (actual time=0.009..0.010 rows=13.00 loops=1)
+                          Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                          Buffers: shared hit=1
+                          ->  Seq Scan on academic_year y  (cost=0.00..1.13 rows=13 width=2) (actual time=0.004..0.005 rows=13.00 loops=1)
+                                Buffers: shared hit=1
+Settings: effective_cache_size = '1GB', random_page_cost = '1.1', search_path = 'timetable, ext, public'
+Planning:
+  Buffers: shared hit=1340
+Planning Time: 3.689 ms
+Execution Time: 136.023 ms

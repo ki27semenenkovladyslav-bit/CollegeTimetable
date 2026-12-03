@@ -1,0 +1,8 @@
+-- Сесія викладача: тимчасовий обліковий запис, ідентичність і роль БД (як у вебзастосунку).
+-- Транзакцію не фіксовано: після EXPLAIN ANALYZE psql завершується, і БД відкочує і UPDATE,
+-- і тимчасовий обліковий запис.
+BEGIN;
+SELECT timetable.fn_app_upsert_user('perf.teacher', NULL, 'teacher', 'perf-lab-only',
+       (SELECT id FROM timetable.teacher WHERE full_name = :'q7_teacher')) AS perf_account \gset
+SET LOCAL timetable.app_user = 'perf.teacher';
+SET LOCAL ROLE tt_teacher;

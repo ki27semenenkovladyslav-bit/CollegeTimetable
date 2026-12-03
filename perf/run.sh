@@ -3,7 +3,7 @@
 # Лабораторія оптимізації запитів: заміри EXPLAIN (ANALYZE, BUFFERS) до/після.
 # Запуск усередині контейнера: bash /perf/run.sh        (з хоста: .\scripts\perf-run.ps1)
 #   RUNS=5   — кількість "теплих" повторів кожного варіанта (у звіті — медіана)
-#   ONLY=q2  — лише запити, назва каталогу яких починається з префікса
+#   ONLY=q2  — лише запити, назва каталогу яких починається з префікса (кілька — через кому: ONLY=q7,q8)
 #
 # perf/queries/<qN_назва>/
 #   NN_slug.sql         — варіант запиту (лише SELECT; параметри — змінні psql з params.psql)
@@ -65,10 +65,14 @@ explain() {   # $1 — файл варіанта, $2 — файл setup (або 
 }
 
 store() {     # $1 запит, $2 варіант, $3 ітерація, $4 cold|warm, $5 план (JSON)
-  "${PSQL[@]}" -v run="$RUN_ID" -v q="$1" -v v="$2" -v i="$3" -v cache="$4" -v plan="$5" <<'SQL'
-INSERT INTO perf.measurement (run_id, query_code, variant, iteration, cache, plan)
-VALUES (:run, :'q', :'v', :i, :'cache', :'plan'::jsonb);
-SQL
+  # План — через stdin у dollar-quoting: JSON великого плану (десятки таблиць) перевищує
+  # ліміт довжини одного аргументу командного рядка (psql -v plan=…).
+  {
+    echo "INSERT INTO perf.measurement (run_id, query_code, variant, iteration, cache, plan)"
+    printf "VALUES (%s, '%s', '%s', %s, '%s', \$perfplan\$" "$RUN_ID" "$1" "$2" "$3" "$4"
+    printf '%s' "$5"
+    echo "\$perfplan\$::jsonb);"
+  } | "${PSQL[@]}"
 }
 
 rel_sizes() { # індекси та матеріалізовані представлення: ім'я|розмір у байтах
@@ -81,7 +85,12 @@ rel_sizes() { # індекси та матеріалізовані предст�
 
 for qdir in "$PERF"/queries/*/; do
   q="$(basename "$qdir")"
-  [[ -n "$ONLY" && "$q" != "$ONLY"* ]] && continue
+  if [[ -n "$ONLY" ]]; then
+    match=0
+    IFS=',' read -ra prefixes <<< "$ONLY"
+    for prefix in "${prefixes[@]}"; do [[ "$q" == "$prefix"* ]] && match=1; done
+    [[ $match -eq 0 ]] && continue
+  fi
   echo ">>> $q"
   mkdir -p "$OUT/$q"
 

@@ -5,10 +5,12 @@
 .PARAMETER Runs
     Warm-cache repetitions per variant (median is reported). Default 5.
 .PARAMETER Only
-    Run only query directories whose name starts with this prefix (e.g. q2).
+    Run only query directories whose name starts with this prefix (e.g. q2);
+    several prefixes are comma-separated (e.g. q7,q8,q9).
 .EXAMPLE
     .\scripts\perf-run.ps1
     .\scripts\perf-run.ps1 -Only q4 -Runs 3
+    .\scripts\perf-run.ps1 -Only 'q7,q8,q9'
 #>
 param(
     [int]$Runs = 5,
