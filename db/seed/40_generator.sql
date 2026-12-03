@@ -695,8 +695,12 @@ BEGIN
     UPDATE tmp_occ SET status = 'conducted' WHERE status = 'replaced' AND substitute IS NULL;
 
     -- Вставка в порядку дат: фізичний порядок таблиці корелює з lesson_date
-    INSERT INTO lesson_occurrence (slot_id, lesson_date, status, substitute_teacher_id)
-    SELECT slot_id, lesson_date, status, substitute
+    INSERT INTO lesson_occurrence (slot_id, lesson_date, status, substitute_teacher_id, cancel_reason)
+    SELECT slot_id, lesson_date, status, substitute,
+           CASE WHEN status = 'cancelled' THEN
+               (ARRAY['Хвороба викладача', 'Службове відрядження викладача', 'Методичний день',
+                      'Перенесено за розпорядженням навчальної частини', 'Виробнича практика групи'])[1 + floor(random() * 5)::integer]
+           END
     FROM tmp_occ
     ORDER BY lesson_date, pair_no, slot_id;
     GET DIAGNOSTICS v_rows = ROW_COUNT;

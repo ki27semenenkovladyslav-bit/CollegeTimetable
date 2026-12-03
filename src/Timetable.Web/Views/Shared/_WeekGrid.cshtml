@@ -14,6 +14,11 @@
     {
         <a asp-action="@Model.Action">Поточний тиждень</a>
     }
+    @if (Model.IcsAction is not null && Model.Lessons.Count > 0)
+    {
+        <a class="btn btn-sm week-export" asp-action="@Model.IcsAction" asp-route-week="@WeekView.Iso(Model.Monday)"
+           title="Файл iCalendar для Google Calendar, Outlook, Apple Calendar">Експорт у календар (.ics)</a>
+    }
 </div>
 
 @if (Model.Lessons.Count == 0)
@@ -54,7 +59,7 @@ else
                                 @switch (l.Status)
                                 {
                                     case LessonStatuses.Cancelled:
-                                        <div class="state">скасовано</div>
+                                        <div class="state">скасовано@(l.CancelReason is null ? "" : ": " + l.CancelReason)</div>
                                         break;
                                     case LessonStatuses.Replaced when asSubstitute:
                                         <div class="state">ви замінюєте: @l.Teacher</div>

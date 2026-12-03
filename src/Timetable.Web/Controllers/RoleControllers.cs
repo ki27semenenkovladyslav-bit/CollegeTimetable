@@ -48,13 +48,18 @@ public sealed class JournalController(IUnitOfWork uow) : AppController(uow)
         });
     }
 
+    /// <summary>Причина зберігається лише для скасування (інакше null — так вимагає CHECK у БД).</summary>
+    internal static string? CancelReason(string status, string? reason) =>
+        status == LessonStatuses.Cancelled && !string.IsNullOrWhiteSpace(reason) ? reason.Trim() : null;
+
     /// <summary>Хто може замінити викладача (fn_substitute_candidates), JSON для форми заміни.</summary>
     [HttpGet]
     public async Task<IActionResult> Candidates(long id) => Json(await Uow.Journal.CandidatesAsync(id));
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> SetStatus(long lessonId, string status, int? substituteId, DateOnly date, GridMode mode, int? id)
+    public async Task<IActionResult> SetStatus(long lessonId, string status, int? substituteId, DateOnly date, GridMode mode, int? id,
+                                               string? reason = null)
     {
         var message = status switch
         {
@@ -70,7 +75,8 @@ public sealed class JournalController(IUnitOfWork uow) : AppController(uow)
         }
         // Дата, звільнення викладача, зайнятість замінювача — перевіряє тригер БД (TT040–TT042)
         await TryChangeAsync(() => Uow.Journal.SetStatusAsync(lessonId, status,
-                                                              status == LessonStatuses.Replaced ? substituteId : null),
+                                                              status == LessonStatuses.Replaced ? substituteId : null,
+                                                              CancelReason(status, reason)),
                              message);
         return RedirectToAction(nameof(Index), new { date = WeekView.Iso(date), mode, id });
     }
@@ -106,7 +112,8 @@ public sealed class CabinetController(IUnitOfWork uow) : AppController(uow)
                 Lessons = await Uow.Cabinet.WeekAsync(monday, monday.AddDays(5), semesterId ?? 0),
                 Week = await Uow.Calendar.GetWeekAsync(monday),
                 TeacherPerspective = true,
-                MeTeacherId = me?.Id
+                MeTeacherId = me?.Id,
+                IcsAction = nameof(Ics)
             },
             Load = load.FirstOrDefault(l => l.AcademicYearId == yearId),
             EditFrom = await Uow.Cabinet.EditFromAsync(),
@@ -115,13 +122,25 @@ public sealed class CabinetController(IUnitOfWork uow) : AppController(uow)
         });
     }
 
+    /// <summary>Тиждень власних занять і замін у форматі iCalendar (.ics) — для імпорту в календар.</summary>
+    public async Task<IActionResult> Ics(DateOnly? week)
+    {
+        var monday = WeekView.MondayOf(week ?? DateOnly.FromDateTime(DateTime.Today));
+        var semesterId = await Uow.Calendar.GetSemesterIdForDateAsync(monday);
+        var me = await Uow.Cabinet.MeAsync();
+        var lessons = await Uow.Cabinet.WeekAsync(monday, monday.AddDays(5), semesterId ?? 0);
+        var name = $"Розклад: {me?.ShortName ?? User.Identity?.Name} ({monday:dd.MM}–{monday.AddDays(5):dd.MM.yyyy})";
+        return File(ICalendar.Build(name, lessons, teacherPerspective: true, me?.Id),
+                    "text/calendar; charset=utf-8", $"rozklad-{WeekView.Iso(monday)}.ics");
+    }
+
     /// <summary>
     /// «Проведено» / «Скасовано» для власного заняття. Межі перевіряє БД: UPDATE лише колонки
     /// status (колонкові права tt_teacher) і лише власних занять (політика RLS).
     /// </summary>
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> SetStatus(long lessonId, string status, DateOnly week)
+    public async Task<IActionResult> SetStatus(long lessonId, string status, DateOnly week, string? reason = null)
     {
         if (status is not (LessonStatuses.Conducted or LessonStatuses.Cancelled))
         {
@@ -129,7 +148,7 @@ public sealed class CabinetController(IUnitOfWork uow) : AppController(uow)
         }
         try
         {
-            var changed = await Uow.Cabinet.SetOwnStatusAsync(lessonId, status);
+            var changed = await Uow.Cabinet.SetOwnStatusAsync(lessonId, status, JournalController.CancelReason(status, reason));
             if (changed == 0)
             {
                 TempData.Error("Це заняття не ваше, передане на заміну або журнал за цю дату вже закрито — змінити статус не можна.",
@@ -169,11 +188,24 @@ public sealed class StudentController(IUnitOfWork uow) : AppController(uow)
                 Today = today,
                 Pairs = await Uow.Calendar.GetPairsAsync(),
                 Lessons = await Uow.Student.WeekAsync(monday, monday.AddDays(5), semesterId),
-                Week = await Uow.Calendar.GetWeekAsync(monday)
+                Week = await Uow.Calendar.GetWeekAsync(monday),
+                IcsAction = nameof(Ics)
             },
             Disciplines = await Uow.Student.DisciplinesAsync(semesterId),
             SemesterLabel = semesters.FirstOrDefault(s => s.Id == semesterId)?.Label
         });
+    }
+
+    /// <summary>Тиждень занять групи у форматі iCalendar (.ics) — для імпорту в календар.</summary>
+    public async Task<IActionResult> Ics(DateOnly? week)
+    {
+        var monday = WeekView.MondayOf(week ?? DateOnly.FromDateTime(DateTime.Today));
+        var semesterId = await Uow.Calendar.GetSemesterIdForDateAsync(monday) ?? 0;
+        var group = await Uow.Student.MyGroupAsync(monday);
+        var lessons = await Uow.Student.WeekAsync(monday, monday.AddDays(5), semesterId);
+        var name = $"Розклад групи {group?.GroupCode} ({monday:dd.MM}–{monday.AddDays(5):dd.MM.yyyy})";
+        return File(ICalendar.Build(name, lessons, teacherPerspective: false, meTeacherId: null),
+                    "text/calendar; charset=utf-8", $"rozklad-{group?.GroupCode ?? "grupa"}-{WeekView.Iso(monday)}.ics");
     }
 }
 

@@ -9,11 +9,24 @@
 
 ## Швидкий старт
 
-Потрібні Docker Desktop, PowerShell і .NET SDK 10+. Локальний PostgreSQL / psql не потрібні.
+Потрібні Docker Desktop і PowerShell; для розробки вебзастосунку — ще .NET SDK 10+.
+Локальний PostgreSQL / psql не потрібні.
+
+**Усе однією командою** (БД + вебзастосунок, наприклад на захисті):
 
 ```powershell
 Copy-Item .env.example .env        # задати власні паролі
-docker compose up -d               # PostgreSQL 18 на 127.0.0.1:5433
+docker compose up -d --build       # PostgreSQL 18 (127.0.0.1:5433) + вебзастосунок http://localhost:8080
+```
+
+На порожньому томі БД схема, дані (`TT_SEED_SCALE`) і демо-користувачі будуються автоматично;
+`web` стартує, коли БД готова (healthcheck). Секрети в образ не потрапляють — рядок підключення і
+пароль демо-входу передаються змінними середовища з `.env`.
+
+Розробка й тести БД:
+
+```powershell
+docker compose up -d db            # лише PostgreSQL 18 на 127.0.0.1:5433
 .\scripts\db-rebuild.ps1 -Scale small
 .\scripts\db-test.ps1
 ```
@@ -41,10 +54,16 @@ docker compose up -d               # PostgreSQL 18 на 127.0.0.1:5433
 dotnet run --project src/Timetable.Web --launch-profile http     # http://localhost:5084
 ```
 
+У Docker (`docker compose up -d --build`) той самий застосунок працює на http://localhost:8080
+(порт — `TT_WEB_PORT`); образ — `src/Timetable.Web/Dockerfile`, контекст — `src/` (`.dockerignore`
+виключає `appsettings.local.json`, `bin/`, `obj/`). Ключі cookie входу зберігаються в томі
+`collegetimetable_webkeys`, тож сеанси переживають перезапуск контейнера.
+
 Демо-облікові записи (створюються під час `db-rebuild`, пароль — `TT_WEB_PASSWORD` з `.env`;
-перевіряє його сама БД — bcrypt, `fn_app_login`). У режимі Development на сторінці входу є панель
-**швидкого входу**: 5 кнопок, вхід в 1 клік (якщо задано `Demo:Password`) — пароль бере сервер,
-у браузер він не потрапляє.
+перевіряє його сама БД — bcrypt, `fn_app_login`). Коли ввімкнено демо-режим (`Demo:Enabled`:
+`appsettings.Development.json` для `dotnet run`, `TT_WEB_DEMO` у `.env` для Docker), на сторінці
+входу є панель **швидкого входу**: 5 кнопок, вхід в 1 клік (якщо задано `Demo:Password`) — пароль
+бере сервер, у браузер він не потрапляє.
 
 | Логін | Роль | Що бачить після входу |
 |---|---|---|
@@ -57,10 +76,10 @@ dotnet run --project src/Timetable.Web --launch-profile http     # http://localh
 | Сторінка | Ролі | Що показує |
 |---|---|---|
 | Розклад | admin, dispatcher, viewer | сітка групи / викладача / аудиторії (переглядачу — лише групи й аудиторії); постановка заняття з підбором вільних придатних аудиторій; відмова БД 23P01 — з переліком конфліктних слотів (`fn_slot_conflicts`) |
-| Журнал | admin, dispatcher | заняття дня групи чи викладача: проведено, скасовано, заміна з підбором вільних викладачів (`fn_substitute_candidates`); правила TT040–TT042 |
+| Журнал | admin, dispatcher | заняття дня групи чи викладача: проведено, скасовано (з необов'язковою причиною), заміна з підбором вільних викладачів (`fn_substitute_candidates`); правила TT040–TT042 |
 | Навантаження, Норми викладачів | admin, dispatcher | розподіл годин плану між викладачами (TT021–TT023, попередження про норму); `v_teacher_load` |
-| Мій кабінет | teacher | тиждень занять (зі скасуваннями й замінами), `v_my_load` / `v_my_workload`, «Проведено» / «Скасувати» для власних пар у вікні журналу (`policy.journal_edit_days`, 14 днів) |
-| Моя група | student | тиждень занять групи, `v_group_discipline` — дисципліни й викладачі без годин |
+| Мій кабінет | teacher | тиждень занять (зі скасуваннями й замінами), `v_my_load` / `v_my_workload`, «Проведено» / «Скасувати» (з необов'язковою причиною) для власних пар у вікні журналу (`policy.journal_edit_days`, 14 днів); експорт тижня в календар (`.ics`) |
+| Моя група | student | тиждень занять групи (скасування — з причиною), `v_group_discipline` — дисципліни й викладачі без годин; експорт тижня в календар (`.ics`) |
 | Викладачі, Групи, Аудиторії, Дисципліни | admin | довідники; правила домену, CHECK і відкладених обмежень показуються у формах |
 | Аналіз запитів | admin | результати лабораторії зі схеми `perf`: заміри варіантів і порівняння дерев планів «до» / «після» |
 | Користувачі | admin | облікові записи п'яти ролей; помилки `ck_app_user_binding`, `uq_app_user_teacher`, `TT061` |
@@ -77,9 +96,9 @@ dotnet run --project src/Timetable.Web --launch-profile http     # http://localh
 |---|---|
 | `db/schema/` | DDL: домени, 22 таблиці, обмеження `CHECK / UNIQUE / FK / EXCLUDE`, 40 функцій, 21 тригер, 13 представлень, 5 ролей застосунку, RLS журналу |
 | `db/seed/` | довідники, словники ПІБ, шаблони навчальних планів 8 спеціальностей, генератор `seed.generate('small' \| 'large')` |
-| `db/tests/` | 212 SQL-тестів: бізнес-правила, права ролей, RLS, аудит і конкурентний доступ двох сеансів (`dblink`) |
+| `db/tests/` | 217 SQL-тестів: бізнес-правила, права ролей, RLS, аудит і конкурентний доступ двох сеансів (`dblink`) |
 | `perf/` | лабораторія оптимізації: 11 запитів × 2–4 варіанти (Q7–Q9 — запити вебзастосунку під ролями, зокрема RLS; Q10 — секціонування; Q11 — розширена статистика), кеш планів застосунку (`app_snapshot.sh` + `scripts/app-workload.ps1`), автоматичні заміри, звіти |
-| `src/` | `Timetable.Domain` (моделі), `Timetable.Data` (Npgsql + Dapper, Repository / Unit of Work), `Timetable.Web` (MVC) |
+| `src/` | `Timetable.Domain` (моделі), `Timetable.Data` (Npgsql + Dapper, Repository / Unit of Work), `Timetable.Web` (MVC, `Dockerfile`) |
 | `docs/` | [проєктування БД](docs/database-design.md), [коди помилок](docs/error-codes.md), [звіт з оптимізації](docs/perf-report.md) |
 | `scripts/` | PowerShell-обгортки: перебудова БД, тести, psql, заміри |
 

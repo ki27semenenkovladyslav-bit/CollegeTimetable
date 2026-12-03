@@ -398,3 +398,34 @@ SELECT count(*) AS audit_before FROM change_log WHERE table_name = 'app_user' \g
 SELECT count(*) FROM fn_app_login('test.root', 'Secret-123');
 SELECT test.check('Аудит', 'Аудит: вхід (оновлення last_login_at) не створює записів',
     (SELECT count(*) FROM change_log WHERE table_name = 'app_user') = :audit_before);
+
+-- Причина скасування: лише для скасованого заняття; викладач пише її разом зі статусом;
+-- студент бачить її через v_lesson, але не читає колонку таблиці напряму
+CALL test.expect_rows('Ролі', 'Викладач скасовує власне заняття з причиною',
+    'tt_teacher', 'test.teacher',
+    $q$UPDATE lesson_occurrence SET status = 'cancelled', cancel_reason = 'Хвороба викладача'
+       WHERE slot_id = test.id('SL_G9')
+         AND lesson_date = (SELECT min(lesson_date) + 7 FROM lesson_occurrence WHERE slot_id = test.id('SL_G9'))$q$,
+    1);
+
+CALL test.expect_error('Ролі', 'Причина лише для скасованого заняття (CHECK)',
+    $q$UPDATE lesson_occurrence SET cancel_reason = 'Без підстав'
+       WHERE slot_id = test.id('SL_DB_LEC') AND lesson_date = DATE '2020-09-14'$q$,
+    '23514', 'ck_occurrence_cancel_reason');
+
+CALL test.expect_error('Ролі', 'Повернення статусу вимагає прибрати причину скасування (CHECK)',
+    $q$UPDATE lesson_occurrence SET status = 'planned'
+       WHERE slot_id = test.id('SL_G9')
+         AND lesson_date = (SELECT min(lesson_date) + 7 FROM lesson_occurrence WHERE slot_id = test.id('SL_G9'))$q$,
+    '23514', 'ck_occurrence_cancel_reason');
+
+SELECT test.check('Ролі', 'Студент бачить причину скасування в розкладі (v_lesson)',
+    test.as_role('tt_student', 'test.orphan',
+        $q$SELECT EXISTS (SELECT 1 FROM v_lesson WHERE cancel_reason = 'Хвороба викладача')$q$));
+
+CALL test.expect_error('Ролі', 'Колонку cancel_reason таблиці публічні ролі напряму не читають',
+    $q$DO $d$ BEGIN
+           SET LOCAL ROLE tt_student;
+           PERFORM cancel_reason FROM lesson_occurrence;
+       END $d$$q$,
+    '42501');

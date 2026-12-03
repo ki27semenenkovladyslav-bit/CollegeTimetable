@@ -38,12 +38,15 @@ public sealed class PerfOptions
 }
 
 /// <summary>
-/// Швидкий демо-вхід (лише в середовищі Development). Пароль демо-користувачів (TT_WEB_PASSWORD
-/// з .env) задається в appsettings.local.json → Demo:Password; у браузер він не потрапляє —
+/// Швидкий демо-вхід. Вмикається явно: Demo:Enabled (appsettings.Development.json для dotnet run,
+/// змінна Demo__Enabled у docker-compose.yml). Пароль демо-користувачів (TT_WEB_PASSWORD з .env) —
+/// Demo:Password в appsettings.local.json або змінна Demo__Password; у браузер він не потрапляє —
 /// сервер сам викликає fn_app_login, тож пароль, як і раніше, перевіряє БД.
 /// </summary>
 public sealed class DemoOptions
 {
+    public bool Enabled { get; set; }
+
     public string? Password { get; set; }
 
     public static readonly IReadOnlyList<DemoAccount> Accounts =

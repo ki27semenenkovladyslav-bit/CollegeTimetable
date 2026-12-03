@@ -80,6 +80,7 @@ CREATE TABLE lesson_occurrence (
     lesson_date            date          NOT NULL,
     status                 lesson_status NOT NULL DEFAULT 'planned',
     substitute_teacher_id  integer,
+    cancel_reason          text,
     note                   text,
     CONSTRAINT pk_lesson_occurrence PRIMARY KEY (id),
     CONSTRAINT fk_occurrence_slot       FOREIGN KEY (slot_id)               REFERENCES schedule_slot,
@@ -87,13 +88,17 @@ CREATE TABLE lesson_occurrence (
     CONSTRAINT uq_occurrence UNIQUE (slot_id, lesson_date),
     CONSTRAINT ck_occurrence_substitute CHECK ((status = 'replaced') = (substitute_teacher_id IS NOT NULL)),
     CONSTRAINT ck_occurrence_weekday    CHECK (extract(isodow FROM lesson_date) BETWEEN 1 AND 6),
-    CONSTRAINT ck_occurrence_note       CHECK (note IS NULL OR length(note) <= 500)
+    CONSTRAINT ck_occurrence_note       CHECK (note IS NULL OR length(note) <= 500),
+    -- причина буває лише в скасованого заняття: повернення статусу «проведено» вимагає її прибрати
+    CONSTRAINT ck_occurrence_cancel_reason CHECK (
+        cancel_reason IS NULL OR (status = 'cancelled' AND length(btrim(cancel_reason)) BETWEEN 1 AND 200))
 ) WITH (fillfactor = 90);
 -- Часткий індекс: заміни становлять кілька відсотків рядків; потрібен FK і перевірці зайнятості замінювача
 CREATE INDEX ix_occurrence_substitute ON lesson_occurrence (substitute_teacher_id, lesson_date)
     WHERE substitute_teacher_id IS NOT NULL;
 COMMENT ON TABLE  lesson_occurrence IS 'Журнал занять (факт): дата, статус, заміна викладача';
 COMMENT ON COLUMN lesson_occurrence.substitute_teacher_id IS 'Викладач, що провів заняття замість запланованого (лише для статусу replaced)';
+COMMENT ON COLUMN lesson_occurrence.cancel_reason IS 'Причина скасування (лише для статусу cancelled; бачать студенти й викладач через v_lesson)';
 -- Розширена статистика (perf: Q11): статус і дата залежні — «заплановано» буває лише в заняттях,
 -- що ще не відбулися. Без неї «заплановані від дати» недооцінюються в 54 рази, «заплановані в минулому»
 -- переоцінюються з 0 до 26 тис. Комбінацій (статус, дата) ~6 тис.: MCV на 100 значень (за замовчуванням)

@@ -21,6 +21,9 @@ public sealed class WeekView
     /// <summary>Дія сторінки для навігації тижнями.</summary>
     public string Action { get; init; } = "Index";
 
+    /// <summary>Дія експорту тижня в iCalendar (.ics); null — кнопки експорту немає.</summary>
+    public string? IcsAction { get; init; }
+
     public DateOnly Saturday => Monday.AddDays(5);
 
     public IEnumerable<DateOnly> Days =>

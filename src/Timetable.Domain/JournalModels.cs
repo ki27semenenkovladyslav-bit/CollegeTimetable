@@ -28,6 +28,9 @@ public sealed class LessonView
     public int ClassroomId { get; init; }
     public string Classroom { get; init; } = "";
 
+    /// <summary>Причина скасування (лише для статусу cancelled).</summary>
+    public string? CancelReason { get; init; }
+
     /// <summary>Примітка (лише в журналі диспетчера; публічним ролям недоступна).</summary>
     public string? Note { get; init; }
 

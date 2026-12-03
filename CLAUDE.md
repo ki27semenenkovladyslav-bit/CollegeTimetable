@@ -32,7 +32,8 @@ docker/initdb/ ініціалізація тому при першому зап�
 ## Команди (PowerShell, з кореня проєкту)
 
 ```powershell
-docker compose up -d                      # PostgreSQL 18 на 127.0.0.1:5433 (порт 5432 зайнятий іншим проєктом)
+docker compose up -d --build              # PostgreSQL 18 (127.0.0.1:5433; 5432 зайнятий іншим проєктом) + web на :8080
+docker compose up -d db                   # лише БД (розробка через dotnet run)
 .\scripts\db-rebuild.ps1 -Scale small     # схема + дані: small (секунди) | large (~1,5 млн занять) | none
 .\scripts\db-test.ps1                     # тести бізнес-правил у тимчасовій БД timetable_test
 .\scripts\db-psql.ps1                     # psql у контейнері (локальний psql не потрібен)
@@ -107,8 +108,15 @@ docker compose up -d                      # PostgreSQL 18 на 127.0.0.1:5433 (�
 - Cookie звіряється з БД на кожному запиті (`fn_app_session`, `AppClaims.ValidateAsync`): блокування
   діє одразу, зміна ролі — з наступного запиту. Викладач і студент визначаються лише через БД
   (`fn_app_teacher_id()` / `fn_app_group_id()`), а не параметри запиту.
-- Швидкий демо-вхід (лише Development): `Demo:Password` (= `TT_WEB_PASSWORD`) в
-  `appsettings.local.json`; пароль у браузер не потрапляє, перевіряє його БД.
+- Швидкий демо-вхід — лише за `Demo:Enabled` (`appsettings.Development.json`; у Docker — `TT_WEB_DEMO`):
+  `Demo:Password` (= `TT_WEB_PASSWORD`) в `appsettings.local.json` або змінна `Demo__Password`;
+  пароль у браузер не потрапляє, перевіряє його БД.
+- Причина скасування (`lesson_occurrence.cancel_reason`) закрита колонковими правами для публічних
+  ролей — читати її лише через `v_lesson` (у запиті замін — `NULL`: заміна не буває скасованою).
+- Експорт тижня в iCalendar — `Infrastructure/ICalendar.cs` (UTC з Europe/Kyiv, екранування й
+  згортання рядків за RFC 5545); дії `Cabinet/Ics`, `Student/Ics`.
+- Docker: `src/Timetable.Web/Dockerfile`, контекст `src/`; `src/.dockerignore` виключає
+  `appsettings.local.json` — секрети лише змінними середовища з `.env` (`ConnectionStrings__Timetable`).
 - Дизайн: світлий стриманий мінімалізм (`wwwroot/css/site.css`, системний шрифт, без фреймворків);
   JavaScript мінімальний (`site.js`, `plan.js`), текст із даних — лише через `textContent`.
 - Пароль БД — у `src/Timetable.Web/appsettings.local.json` (у `.gitignore`); запуск:

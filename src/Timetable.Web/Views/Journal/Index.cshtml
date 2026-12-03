@@ -72,7 +72,10 @@ else
                     @switch (l.Status)
                     {
                         case LessonStatuses.Conducted: <span class="badge badge-ok">проведено</span> break;
-                        case LessonStatuses.Cancelled: <span class="badge badge-danger">скасовано</span> break;
+                        case LessonStatuses.Cancelled:
+                            <span class="badge badge-danger">скасовано</span>
+                            @if (l.CancelReason is { } reason) { <div class="hint">причина: @reason</div> }
+                            break;
                         case LessonStatuses.Replaced: <span class="badge badge-warn">заміна: @l.Substitute</span> break;
                         default: <span class="badge">заплановано</span> break;
                     }
@@ -92,14 +95,18 @@ else
                     }
                     @if (l.Status != LessonStatuses.Cancelled)
                     {
-                        <form asp-action="SetStatus" method="post" class="inline" data-confirm="Скасувати заняття?">
-                            <input type="hidden" name="lessonId" value="@l.Id" />
-                            <input type="hidden" name="status" value="@LessonStatuses.Cancelled" />
-                            <input type="hidden" name="date" value="@date" />
-                            <input type="hidden" name="mode" value="@Model.Mode" />
-                            <input type="hidden" name="id" value="@Model.EntityId" />
-                            <button type="submit" class="btn btn-sm btn-danger">Скасувати</button>
-                        </form>
+                        <details class="inline-form">
+                            <summary class="btn btn-sm btn-danger">Скасувати…</summary>
+                            <form asp-action="SetStatus" method="post" class="reason-form">
+                                <input type="hidden" name="lessonId" value="@l.Id" />
+                                <input type="hidden" name="status" value="@LessonStatuses.Cancelled" />
+                                <input type="hidden" name="date" value="@date" />
+                                <input type="hidden" name="mode" value="@Model.Mode" />
+                                <input type="hidden" name="id" value="@Model.EntityId" />
+                                <input name="reason" maxlength="200" placeholder="Причина (необов'язково)" />
+                                <button type="submit" class="btn btn-sm btn-danger">Скасувати пару</button>
+                            </form>
+                        </details>
                     }
                     @if (l.LessonDate <= Model.Today)
                     {

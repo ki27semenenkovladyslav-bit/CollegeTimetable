@@ -10,7 +10,7 @@ using Timetable.Web.Models;
 
 namespace Timetable.Web.Controllers;
 
-public sealed class AccountController(IUnitOfWork uow, IWebHostEnvironment env, IOptions<DemoOptions> demo)
+public sealed class AccountController(IUnitOfWork uow, IOptions<DemoOptions> demo)
     : AppController(uow)
 {
     [AllowAnonymous]
@@ -41,7 +41,7 @@ public sealed class AccountController(IUnitOfWork uow, IWebHostEnvironment env, 
     }
 
     /// <summary>
-    /// Швидкий демо-вхід в 1 клік (лише Development). Пароль бере сервер із конфігурації
+    /// Швидкий демо-вхід в 1 клік (лише коли Demo:Enabled). Пароль бере сервер із конфігурації
     /// (Demo:Password) і, як завжди, передає на перевірку в БД — у браузер він не потрапляє.
     /// </summary>
     [AllowAnonymous]
@@ -49,7 +49,7 @@ public sealed class AccountController(IUnitOfWork uow, IWebHostEnvironment env, 
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Demo(string login, string? returnUrl)
     {
-        if (!env.IsDevelopment())
+        if (!demo.Value.Enabled)
         {
             return NotFound();
         }
@@ -63,7 +63,7 @@ public sealed class AccountController(IUnitOfWork uow, IWebHostEnvironment env, 
         {
             ModelState.AddModelError(string.Empty,
                 "Логін підставлено — введіть пароль (TT_WEB_PASSWORD з .env). Для входу в 1 клік задайте " +
-                "Demo:Password у src/Timetable.Web/appsettings.local.json.");
+                "Demo:Password у src/Timetable.Web/appsettings.local.json (у Docker — TT_WEB_PASSWORD у .env).");
             return View(nameof(Login), form);
         }
 
@@ -91,7 +91,7 @@ public sealed class AccountController(IUnitOfWork uow, IWebHostEnvironment env, 
 
     private LoginForm Prepare(LoginForm form)
     {
-        form.DemoEnabled = env.IsDevelopment();
+        form.DemoEnabled = demo.Value.Enabled;
         form.DemoOneClick = !string.IsNullOrEmpty(demo.Value.Password);
         return form;
     }

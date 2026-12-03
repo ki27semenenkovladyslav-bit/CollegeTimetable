@@ -242,11 +242,12 @@ SELECT o.id,
        o.substitute_teacher_id,
        st.short_name             AS substitute,
        t.classroom_id,
-       t.classroom
+       t.classroom,
+       o.cancel_reason
 FROM lesson_occurrence o
 JOIN v_timetable t   ON t.slot_id = o.slot_id
 LEFT JOIN teacher st ON st.id = o.substitute_teacher_id;
-COMMENT ON VIEW v_lesson IS 'Заняття журналу: дата, пара, група, дисципліна, викладач і замінювач, аудиторія, статус (без приміток)';
+COMMENT ON VIEW v_lesson IS 'Заняття журналу: дата, пара, група, дисципліна, викладач і замінювач, аудиторія, статус і причина скасування (без приміток)';
 
 -- Дисципліни групи в семестрі з викладачами — БЕЗ годин (публічне: студенти не бачать навантаження)
 CREATE VIEW v_group_discipline AS

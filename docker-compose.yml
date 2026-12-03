@@ -1,5 +1,7 @@
-# PostgreSQL 18 для курсового проєкту CollegeTimetable.
-#   docker compose up -d                       — запуск БД (при першому старті будується схема і дані TT_SEED_SCALE)
+# PostgreSQL 18 і вебзастосунок курсового проєкту CollegeTimetable.
+#   docker compose up -d --build               — БД + вебзастосунок на http://localhost:8080 (одна команда)
+#                                                (при першому старті тому будується схема і дані TT_SEED_SCALE)
+#   docker compose up -d db                    — лише БД (розробка: dotnet run --project src/Timetable.Web)
 #   docker compose --profile tools up -d       — додатково pgAdmin на http://localhost:5050
 #
 # Дані БД зберігаються в ІМЕНОВАНОМУ томі Docker (а не в папці проєкту),
@@ -20,7 +22,7 @@ services:
       TT_APP_PASSWORD: ${TT_APP_PASSWORD:?Set TT_APP_PASSWORD in .env}
       TT_READONLY_PASSWORD: ${TT_READONLY_PASSWORD:?Set TT_READONLY_PASSWORD in .env}
       TT_SEED_SCALE: ${TT_SEED_SCALE:-small}
-      # Пароль демо-користувачів вебзастосунку (admin / dispatcher / viewer)
+      # Пароль демо-користувачів вебзастосунку (admin / dispatcher / teacher / student / viewer)
       TT_WEB_PASSWORD: ${TT_WEB_PASSWORD:-}
       TZ: Europe/Kyiv
       PGTZ: Europe/Kyiv
@@ -63,12 +65,40 @@ services:
       - ./docker/initdb:/docker-entrypoint-initdb.d:ro
     # Паралельні hash-join на великих таблицях потребують більше /dev/shm, ніж 64MB за замовчуванням
     shm_size: 512mb
+    # Перевірка через TCP: тимчасовий сервер ініціалізації тому слухає лише сокет, тож «healthy»
+    # (і старт web) настає після побудови схеми й даних; start_period — запас на генерацію large
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d postgres"]
       interval: 5s
       timeout: 3s
       retries: 30
-      start_period: 30s
+      start_period: 10m
+
+  # Вебзастосунок (ASP.NET Core MVC). Образ збирається з src/ (src/Timetable.Web/Dockerfile);
+  # секрети — лише змінними середовища з .env, в образ не потрапляють.
+  web:
+    build:
+      context: ./src
+      dockerfile: Timetable.Web/Dockerfile
+    image: collegetimetable-web
+    container_name: tt-web
+    restart: unless-stopped
+    environment:
+      ConnectionStrings__Timetable: "Host=db;Port=5432;Database=timetable;Username=tt_app;Password=${TT_APP_PASSWORD:?Set TT_APP_PASSWORD in .env}"
+      # Швидкий демо-вхід (1 клік) — для захисту; пароль демо-користувачів перевіряє БД
+      Demo__Enabled: ${TT_WEB_DEMO:-true}
+      Demo__Password: ${TT_WEB_PASSWORD:-}
+      # Тексти SQL лабораторії для сторінки «Аналіз запитів»
+      Perf__QueriesPath: /perf/queries
+      TZ: Europe/Kyiv
+    ports:
+      - "127.0.0.1:${TT_WEB_PORT:-8080}:8080"
+    volumes:
+      - ./perf/queries:/perf/queries:ro
+      - webkeys:/home/app/.aspnet/DataProtection-Keys
+    depends_on:
+      db:
+        condition: service_healthy
 
   pgadmin:
     image: dpage/pgadmin4:9
@@ -88,3 +118,5 @@ services:
 volumes:
   pgdata:
     name: collegetimetable_pgdata
+  webkeys:
+    name: collegetimetable_webkeys

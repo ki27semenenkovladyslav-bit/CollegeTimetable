@@ -42,7 +42,8 @@ TO tt_viewer;
 -- Колонкові права: ПІБ і комісія — публічні; ставка, посада, категорія, дати роботи — ні
 GRANT SELECT (id, last_name, first_name, patronymic, full_name, short_name, commission_id)
     ON timetable.teacher TO tt_viewer;
--- Журнал занять: статус і заміни — публічні; примітки (причини скасувань) — ні
+-- Журнал занять: статус і заміни — публічні; примітки диспетчера й причини скасувань — ні
+-- (причину скасування публічні ролі бачать лише через v_lesson)
 GRANT SELECT (id, slot_id, lesson_date, status, substitute_teacher_id)
     ON timetable.lesson_occurrence TO tt_viewer;
 
@@ -50,7 +51,8 @@ GRANT SELECT (id, slot_id, lesson_date, status, substitute_teacher_id)
 -- 2. Викладач: лише «свої» представлення і статус власних занять
 -- ---------------------------------------------------------------------
 GRANT SELECT ON timetable.v_my_load, timetable.v_my_workload TO tt_teacher;
-GRANT UPDATE (status) ON timetable.lesson_occurrence TO tt_teacher;
+-- статус і причина скасування власних занять (рядки обмежує політика RLS нижче)
+GRANT UPDATE (status, cancel_reason) ON timetable.lesson_occurrence TO tt_teacher;
 
 -- ---------------------------------------------------------------------
 -- 3. Диспетчер: читання всього + оперативні дані

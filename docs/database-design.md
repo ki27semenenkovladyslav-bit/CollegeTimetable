@@ -91,6 +91,7 @@ erDiagram
         date lesson_date
         lesson_status status
         int substitute_teacher_id FK
+        text cancel_reason
     }
 ```
 
@@ -133,9 +134,10 @@ erDiagram
 | Дата заняття відповідає слоту; заміни коректні; «проведено» — лише в минулому | STATEMENT-тригери з transition tables (масова перевірка одним запитом) |
 | Аудит змін навантаження й розкладу | STATEMENT-тригери з transition tables, `SECURITY DEFINER` |
 | Історію проведених занять не можна видалити | FK `lesson_occurrence → schedule_slot` без каскаду |
+| Причина скасування — лише в скасованого заняття, 1–200 символів | `CHECK ck_occurrence_cancel_reason` (скидання статусу очищає причину) |
 
 Повний перелік кодів помилок — у [error-codes.md](error-codes.md); перевірка кожного правила —
-у `db/tests/*.sql` (212 тестів).
+у `db/tests/*.sql` (217 тестів).
 
 ## 5. Ролі та права
 
@@ -146,9 +148,9 @@ erDiagram
 | Роль | Права |
 |---|---|
 | `tt_owner` | власник об'єктів (DDL) |
-| `tt_viewer` | лише `SELECT` публічних даних: розклад (`v_timetable`), заняття журналу (`v_lesson`), довідники; у `teacher` — лише ПІБ і комісія, у `lesson_occurrence` — без приміток (колонкові права) |
+| `tt_viewer` | лише `SELECT` публічних даних: розклад (`v_timetable`), заняття журналу (`v_lesson`), довідники; у `teacher` — лише ПІБ і комісія, у `lesson_occurrence` — без приміток і причини скасування (колонкові права; причину показує `v_lesson`) |
 | `tt_student` | = `tt_viewer` (лише `SELECT`); група — з облікового запису (`fn_app_group_id()`), дисципліни з викладачами — `v_group_discipline` без годин |
-| `tt_teacher` | `tt_viewer` + «свої» представлення `v_my_load`, `v_my_workload` + `UPDATE (status)` журналу; рядки обмежує RLS |
+| `tt_teacher` | `tt_viewer` + «свої» представлення `v_my_load`, `v_my_workload` + `UPDATE (status, cancel_reason)` журналу; рядки обмежує RLS |
 | `tt_dispatcher` | `SELECT` усього (крім облікових записів) + DML на план, навантаження, розклад, журнал |
 | `tt_admin` | `tt_dispatcher` + DML на довідники, календар, групи, аудиторії; `UPDATE` політики; облікові записи; схема `perf` |
 | `tt_app` (логін) | член усіх п'яти ролей — підключення вебзастосунку |

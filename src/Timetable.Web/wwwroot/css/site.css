@@ -231,6 +231,7 @@ details.sql pre { background: var(--surface); border: 1px solid var(--border); b
 .week-nav { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 0 0 14px; }
 .week-label { display: flex; flex-direction: column; min-width: 220px; }
 .week-label .muted { font-size: 0.82rem; }
+.week-export { margin-left: auto; }
 .grid.week td { height: 64px; }
 .grid th.today, .grid td.today { background: var(--accent-weak); }
 .lesson .state { font-size: 0.72rem; color: var(--muted); margin-top: 2px; }
@@ -244,10 +245,11 @@ details.sql pre { background: var(--surface); border: 1px solid var(--border); b
 
 /* Журнал, користувачі */
 .row-cancelled td, .row-muted td { color: var(--muted); }
-details.replace { display: inline-block; vertical-align: top; text-align: left; }
-details.replace summary { list-style: none; display: inline-flex; }
-details.replace summary::-webkit-details-marker { display: none; }
-.replace-form { display: flex; gap: 6px; margin-top: 6px; }
+details.replace, details.inline-form { display: inline-block; vertical-align: top; text-align: left; }
+details.replace summary, details.inline-form summary { list-style: none; display: inline-flex; }
+details.replace summary::-webkit-details-marker, details.inline-form summary::-webkit-details-marker { display: none; }
+.replace-form, .reason-form { display: flex; gap: 6px; margin-top: 6px; }
+.reason-form input { width: 220px; font-size: 0.85rem; padding: 3px 6px; }
 .replace-form select { max-width: 240px; font-size: 0.85rem; padding: 3px 6px; }
 .load-line { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 12px 0 16px; }
 .load-line .meter { flex: 0 1 320px; }

@@ -13,7 +13,7 @@ internal static class LessonSql
         l.id, l.lesson_date, l.status::text AS status, l.status_name, l.slot_id, l.semester_id, l.day_of_week,
         l.pair_no, l.starts_at, l.ends_at, l.week_kind, l.group_id, l.group_code, l.subgroup_no, l.discipline,
         l.discipline_short, l.lesson_type_code, l.lesson_type, l.teacher_id, l.teacher, l.substitute_teacher_id,
-        l.substitute, l.classroom_id, l.classroom
+        l.substitute, l.classroom_id, l.classroom, l.cancel_reason
         """;
 
     /// <summary>
@@ -26,12 +26,15 @@ internal static class LessonSql
     /// <param name="substitute">SQL-вираз викладача — лише константи цього класу викликачів
     /// (<c>@teacherId</c> або <c>(SELECT fn_app_teacher_id())</c>), не дані користувача.</param>
     /// <param name="extraColumns">Додаткові стовпці (напр. <c>, o.note</c> у журналі диспетчера).</param>
+    /// <remarks>Заміна завжди має статус replaced (ck_occurrence_substitute), а причина скасування буває
+    /// лише в cancelled (ck_occurrence_cancel_reason) — тому NULL, без читання колонки, закритої для
+    /// публічних ролей (її показує лише v_lesson).</remarks>
     public static string Substitutions(string substitute, string extraColumns = "") => $"""
         SELECT o.id, o.lesson_date, o.status::text AS status, fn_status_name(o.status) AS status_name, t.slot_id,
                t.semester_id, t.day_of_week, t.pair_no, t.starts_at, t.ends_at, t.week_kind, t.group_id,
                t.group_code, t.subgroup_no, t.discipline, t.discipline_short, t.lesson_type_code, t.lesson_type,
                t.teacher_id, t.teacher, o.substitute_teacher_id, st.short_name AS substitute, t.classroom_id,
-               t.classroom{extraColumns}
+               t.classroom, NULL::text AS cancel_reason{extraColumns}
         FROM lesson_occurrence o
         JOIN teacher st ON st.id = o.substitute_teacher_id
         CROSS JOIN LATERAL (SELECT * FROM v_timetable vt WHERE vt.slot_id = o.slot_id OFFSET 0) t
@@ -148,13 +151,18 @@ public sealed class JournalRepository(UnitOfWork uow) : RepositoryBase(uow)
             "SELECT teacher_id, short_name, same_commission FROM fn_substitute_candidates(@occurrenceId)",
             new { occurrenceId }, ct);
 
-    /// <summary>Новий статус заняття. Правила (дата, звільнення, зайнятість замінювача) — у тригері БД.</summary>
-    public Task<int> SetStatusAsync(long id, string status, int? substituteTeacherId, CancellationToken ct = default) =>
+    /// <summary>
+    /// Новий статус заняття. Правила (дата, звільнення, зайнятість замінювача) — у тригері БД;
+    /// причина скасування — лише для статусу cancelled (CHECK ck_occurrence_cancel_reason).
+    /// </summary>
+    public Task<int> SetStatusAsync(long id, string status, int? substituteTeacherId, string? cancelReason,
+                                    CancellationToken ct = default) =>
         ExecuteGuardedAsync("""
             UPDATE lesson_occurrence
-            SET status = @status::lesson_status, substitute_teacher_id = @substituteTeacherId
+            SET status = @status::lesson_status, substitute_teacher_id = @substituteTeacherId,
+                cancel_reason = @cancelReason
             WHERE id = @id
-            """, new { id, status, substituteTeacherId }, ct);
+            """, new { id, status, substituteTeacherId, cancelReason }, ct);
 }
 
 /// <summary>
@@ -213,9 +221,10 @@ public sealed class CabinetRepository(UnitOfWork uow) : RepositoryBase(uow)
     /// Статус власного заняття. Політика RLS пропускає лише власні заняття (чуже → 0 рядків)
     /// і лише «проведено» / «скасовано» (інакше 42501).
     /// </summary>
-    public Task<int> SetOwnStatusAsync(long id, string status, CancellationToken ct = default) =>
-        ExecuteGuardedAsync("UPDATE lesson_occurrence SET status = @status::lesson_status WHERE id = @id",
-                            new { id, status }, ct);
+    public Task<int> SetOwnStatusAsync(long id, string status, string? cancelReason, CancellationToken ct = default) =>
+        ExecuteGuardedAsync(
+            "UPDATE lesson_occurrence SET status = @status::lesson_status, cancel_reason = @cancelReason WHERE id = @id",
+            new { id, status, cancelReason }, ct);
 }
 
 /// <summary>Сторінка студента: група — лише з БД (fn_app_group_id()), усе лише для читання.</summary>
