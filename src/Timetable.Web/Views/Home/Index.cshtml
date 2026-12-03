@@ -54,32 +54,33 @@
         }
         else
         {
-            <div class="chart3d" data-parallax-soft>
-                <div class="chart3d-stage">
-                    @for (var i = 0; i < Model.TodayPairs.Count; i++)
-                    {
-                        var p = Model.TodayPairs[i];
-                        var h = p.Total == 0 ? 4 : 18 + 150.0 * p.Total / Model.TodayMax;
-                        var total = Math.Max(1, p.Total);
-                        var c = 100.0 * p.Conducted / total;
-                        var r = c + 100.0 * p.Replaced / total;
-                        var x = r + 100.0 * p.Cancelled / total;
-                        <div class="bar3d-col" style="--i:@i">
-                            <span class="bar3d-value">@p.Total</span>
-                            <div class="bar3d @(p.Total == 0 ? "is-empty" : "")" style="--h:@P(h)px; --c:@P(c)%; --r:@P(r)%; --x:@P(x)%"
-                                 title="@p.PairNo-а пара, @p.StartsAt.ToString("HH:mm")–@p.EndsAt.ToString("HH:mm"): усього @p.Total; проведено @p.Conducted, заплановано @p.Planned, замін @p.Replaced, скасовано @p.Cancelled">
-                                <span class="f f-front"></span><span class="f f-back"></span><span class="f f-left"></span><span class="f f-right"></span><span class="f f-top"></span>
-                            </div>
-                            <span class="bar3d-label"><strong>@p.PairNo</strong>@p.StartsAt.ToString("HH:mm")</span>
-                        </div>
-                    }
-                </div>
-            </div>
+            @* Стрічка дня: одна смуга на пару, довжина — кількість занять, частини — їхній стан.
+               Поточну пару підсвічує ui.js (за київським часом, як «дзвінок» у меню). *@
+            <ol class="day-bars">
+                @for (var i = 0; i < Model.TodayPairs.Count; i++)
+                {
+                    var p = Model.TodayPairs[i];
+                    var share = Model.TodayMax == 0 ? 0 : (double)p.Total / Model.TodayMax;
+                    var summary = $"{p.PairNo}-а пара, {p.StartsAt:HH:mm}–{p.EndsAt:HH:mm}: усього {p.Total}; проведено {p.Conducted}, заплановано {p.Planned}, замін {p.Replaced}, скасовано {p.Cancelled}";
+                    <li class="db-row" data-pair="@p.PairNo" style="--i:@i" title="@summary">
+                        <span class="db-pair"><strong>@p.PairNo</strong><span>@p.StartsAt.ToString("HH:mm")–@p.EndsAt.ToString("HH:mm")</span></span>
+                        <span class="db-track" role="img" aria-label="@summary">
+                            <span class="db-bar" style="--w:@P(share)">
+                                @if (p.Conducted > 0) { <i class="db-seg is-done" style="flex-grow:@p.Conducted"></i> }
+                                @if (p.Replaced > 0) { <i class="db-seg is-replaced" style="flex-grow:@p.Replaced"></i> }
+                                @if (p.Cancelled > 0) { <i class="db-seg is-cancelled" style="flex-grow:@p.Cancelled"></i> }
+                                @if (p.Planned > 0) { <i class="db-seg is-planned" style="flex-grow:@p.Planned"></i> }
+                            </span>
+                            <span class="db-total">@(p.Total == 0 ? "—" : p.Total.ToString())</span>
+                        </span>
+                    </li>
+                }
+            </ol>
             <div class="legend">
-                <span><i style="background:var(--ok)"></i>проведено</span>
-                <span><i style="background:var(--accent)"></i>заплановано</span>
-                <span><i style="background:var(--warn)"></i>заміна</span>
-                <span><i style="background:var(--danger)"></i>скасовано</span>
+                <span><i class="db-key is-done"></i>проведено</span>
+                <span><i class="db-key is-planned"></i>заплановано</span>
+                <span><i class="db-key is-replaced"></i>заміна</span>
+                <span><i class="db-key is-cancelled"></i>скасовано</span>
             </div>
         }
     </section>
@@ -134,7 +135,7 @@
                 <h2 id="heat-title">Завантаженість аудиторій</h2>
                 <span class="muted">частка з @s.Classrooms аудиторій, зайнятих за розкладом семестру</span>
             </header>
-            <div class="heatmap" style="--days:@Model.HeatDays.Count()" data-parallax-soft>
+            <div class="heatmap" style="--days:@Model.HeatDays.Count()">
                 <span class="hm-corner"></span>
                 @foreach (var d in Model.HeatDays) { <span class="hm-day">@dayShort[d]</span> }
                 @for (var i = 0; i < Model.TodayPairs.Count; i++)
@@ -145,7 +146,7 @@
                     {
                         var busy = Model.HeatAt(d, p.PairNo);
                         var share = (double)busy / rooms;
-                        <span class="hm-cell @(share >= 0.85 ? "is-hot" : share >= 0.4 ? "is-strong" : "")" style="--v:@share.ToString("0.###", inv); --i:@(i * 6 + d)"
+                        <span class="hm-cell @(share >= 0.85 ? "is-hot" : share >= 0.6 ? "is-strong" : "")" style="--v:@share.ToString("0.###", inv); --i:@(i * 6 + d)"
                               title="@dayShort[d], @p.PairNo-а пара (@p.StartsAt.ToString("HH:mm")): зайнято @busy з @s.Classrooms аудиторій">@(busy == 0 ? "" : (share * 100).ToString("0") + "%")</span>
                     }
                 }

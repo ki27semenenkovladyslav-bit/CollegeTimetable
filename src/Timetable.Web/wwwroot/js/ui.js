@@ -36,6 +36,10 @@
         var dark = choice === "dark" || (choice === "system" && systemDark.matches);
         root.setAttribute("data-theme", dark ? "dark" : "light");
         root.setAttribute("data-theme-choice", choice);
+        var meta = document.querySelector("meta[name='theme-color']");
+        if (meta) {
+            meta.setAttribute("content", dark ? "#080b17" : "#eceff3");
+        }
     }
 
     // Нова тема «розходиться» колом від точки origin (кнопки) — View Transitions API + clip-path
@@ -874,12 +878,12 @@
         });
 
         // Сітка розкладу: клітинка «зараз» — сьогоднішній стовпець, поточна пара
-        document.querySelectorAll("td.is-now, .agenda-row.is-now").forEach(function (n) { n.classList.remove("is-now"); });
+        document.querySelectorAll("td.is-now, .agenda-row.is-now, .db-row.is-now").forEach(function (n) { n.classList.remove("is-now"); });
         if (state.kind === "pair") {
             document.querySelectorAll("tr[data-pair='" + state.pair + "'] > td.today").forEach(function (td) {
                 td.classList.add("is-now");
             });
-            document.querySelectorAll(".agenda-day.today .agenda-row[data-pair='" + state.pair + "']").forEach(function (row) {
+            document.querySelectorAll(".agenda-day.today .agenda-row[data-pair='" + state.pair + "'], .db-row[data-pair='" + state.pair + "']").forEach(function (row) {
                 row.classList.add("is-now");
             });
         }
@@ -1099,7 +1103,7 @@
         ["[data-theme-toggle]", "Світла й темна теми", "Нова тема розходиться колом від кнопки, вибір запам'ятовується."],
         [".dash-clock", "Годинник-табло", "Перекидні 3D-цифри, як на табло розкладу; хвилини змінюються наживо."],
         [".board", "Табло семестру", "Показники семестру з представлень бази даних."],
-        [".chart3d", "Пари сьогодні", "Об'ємна діаграма занять за парами: проведено, заплановано, заміни, скасування. Поверніть її курсором."],
+        [".day-bars", "Пари сьогодні", "Смуга на кожну пару: скільки занять і в якому вони стані. Поточна пара підсвічена."],
         [".heatmap", "Аудиторії", "Теплова карта: яка частка аудиторій зайнята в кожній клітинці розкладу семестру."],
         [".dash-events", "Події дня", "Скасування з причинами й заміни на сьогодні."],
         [".profile-card", "Мій профіль", "Фото (браузер обрізає й стискає його перед завантаженням) і власні контакти; права перевіряє БД."],
