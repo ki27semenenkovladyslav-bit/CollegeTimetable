@@ -771,6 +771,75 @@ END;
 $$;
 
 -- ---------------------------------------------------------------------
+-- Особи: контакти викладачів і контингент студентів (синтетичні дані; домен пошти — зарезервований
+-- .example, номери — випадкові). Студентів у групі рівно students_count, підгрупи — навпіл, як у subgroup.
+-- ---------------------------------------------------------------------
+CREATE FUNCTION seed.translit(p text) RETURNS text LANGUAGE sql IMMUTABLE AS $$
+    SELECT regexp_replace(
+               translate(
+                   replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(
+                       lower(p), 'щ', 'shch'), 'ж', 'zh'), 'х', 'kh'), 'ц', 'ts'), 'ч', 'ch'), 'ш', 'sh'),
+                       'є', 'ie'), 'ю', 'iu'), 'я', 'ia'), 'ї', 'i'),
+                   'абвгґдеиійклмнопрстуф', 'abvhgdeyiiklmnoprstuf'),
+               '[^a-z-]', '', 'g')
+$$;
+
+CREATE FUNCTION seed.phone() RETURNS text LANGUAGE sql VOLATILE AS $$
+    SELECT '+380' || (ARRAY['50', '66', '67', '68', '73', '93', '95', '96', '97', '98', '99'])[1 + floor(random() * 11)::integer]
+           || lpad(floor(random() * 10000000)::integer::text, 7, '0')
+$$;
+
+CREATE PROCEDURE seed.gen_people()
+LANGUAGE plpgsql AS $$
+DECLARE
+    v_rooms smallint[] := ARRAY(SELECT id FROM classroom ORDER BY id);
+BEGIN
+    UPDATE teacher t
+    SET email     = seed.translit(t.last_name) || '.' || seed.translit(left(t.first_name, 1)) || t.id || '@tt-college.example',
+        phone     = CASE WHEN random() < 0.8 THEN seed.phone() END,
+        office_id = CASE WHEN random() < 0.7 THEN v_rooms[1 + floor(random() * array_length(v_rooms, 1))::integer] END;
+
+    WITH dict AS (
+        SELECT (SELECT array_agg(m ORDER BY m) FROM seed.surname)        AS sur_m,
+               (SELECT array_agg(f ORDER BY m) FROM seed.surname)        AS sur_f,
+               (SELECT array_agg(name ORDER BY name) FROM seed.male_name)   AS name_m,
+               (SELECT array_agg(name ORDER BY name) FROM seed.female_name) AS name_f,
+               (SELECT array_agg(patr_m ORDER BY name) FROM seed.male_name) AS patr_m,
+               (SELECT array_agg(patr_f ORDER BY name) FROM seed.male_name) AS patr_f
+    ), roster AS (
+        SELECT g.id AS group_id, g.admission_year, k,
+               CASE WHEN EXISTS (SELECT 1 FROM subgroup sg WHERE sg.group_id = g.id)
+                    THEN CASE WHEN k <= ceil(g.students_count / 2.0) THEN 1 ELSE 2 END END AS subgroup_no,
+               to_char(g.admission_year % 100, 'FM00') || '-'
+                   || lpad(row_number() OVER (PARTITION BY g.admission_year ORDER BY g.id, k)::text, 5, '0') AS record_book_no,
+               random() < 0.55 AS female, random() AS r1, random() AS r2, random() AS r3, random() AS r4, random() AS r5
+        FROM study_group g
+        CROSS JOIN LATERAL generate_series(1, g.students_count) AS k
+    ), named AS (
+        SELECT r.*,
+               CASE WHEN r.female THEN d.sur_f[1 + floor(r.r1 * array_length(d.sur_f, 1))::integer]
+                    ELSE d.sur_m[1 + floor(r.r1 * array_length(d.sur_m, 1))::integer] END AS last_name,
+               CASE WHEN r.female THEN d.name_f[1 + floor(r.r2 * array_length(d.name_f, 1))::integer]
+                    ELSE d.name_m[1 + floor(r.r2 * array_length(d.name_m, 1))::integer] END AS first_name,
+               CASE WHEN r.female THEN d.patr_f[1 + floor(r.r3 * array_length(d.patr_f, 1))::integer]
+                    ELSE d.patr_m[1 + floor(r.r3 * array_length(d.patr_m, 1))::integer] END AS patronymic
+        FROM roster r CROSS JOIN dict d
+    )
+    INSERT INTO student (group_id, subgroup_no, last_name, first_name, patronymic, record_book_no, birth_date, email, phone)
+    SELECT group_id, subgroup_no, last_name, first_name, patronymic, record_book_no,
+           make_date(admission_year - 15, 1, 1) + floor(r4 * 365)::integer,
+           CASE WHEN r5 < 0.85 THEN seed.translit(last_name) || '.' || seed.translit(left(first_name, 1))
+                                    || replace(record_book_no, '-', '') || '@stud.tt-college.example' END,
+           CASE WHEN r5 < 0.6 THEN seed.phone() END
+    FROM named
+    ORDER BY group_id, last_name, first_name;
+
+    PERFORM seed.log('people', format('студентів: %s; викладачів із контактами: %s',
+                                   (SELECT count(*) FROM student), (SELECT count(*) FROM teacher WHERE email IS NOT NULL)));
+END;
+$$;
+
+-- ---------------------------------------------------------------------
 -- Точка входу
 -- ---------------------------------------------------------------------
 CREATE PROCEDURE seed.generate(p_scale text, p_as_of date DEFAULT current_date, p_seed double precision DEFAULT 0.42)
@@ -817,6 +886,7 @@ BEGIN
     END LOOP;
 
     CALL seed.gen_finalize(p_as_of);
+    CALL seed.gen_people();
     PERFORM seed.log('done', format('тривалість: %s', date_trunc('second', clock_timestamp() - v_t0)));
     COMMIT;
 END;

@@ -25,6 +25,11 @@ erDiagram
     staff_position ||--o{ teacher : ""
     specialty ||--o{ study_group : ""
     study_group ||--o{ subgroup : "0 або 2"
+    study_group ||--o{ student : "контингент"
+    subgroup |o--o{ student : "складений FK"
+    teacher ||--o| teacher_photo : "фото"
+    student ||--o| student_photo : "фото"
+    classroom |o--o{ teacher : "кабінет"
     teacher |o--o{ study_group : "куратор"
     room_type ||--o{ classroom : ""
     room_type |o--o{ discipline : "профільне приміщення"
@@ -53,6 +58,19 @@ erDiagram
         numeric rate "0.25..1.5"
         date hired_on
         date dismissed_on
+        email_address email
+        phone_ua phone
+        smallint office_id FK
+    }
+    student {
+        int id PK
+        int group_id FK
+        smallint subgroup_no "FK (group_id, subgroup_no)"
+        person_name last_name
+        text record_book_no "UNIQUE, РР-ННННН"
+        date birth_date
+        email_address email
+        phone_ua phone
     }
     curriculum_item {
         int id PK
@@ -137,7 +155,7 @@ erDiagram
 | Причина скасування — лише в скасованого заняття, 1–200 символів | `CHECK ck_occurrence_cancel_reason` (скидання статусу очищає причину) |
 
 Повний перелік кодів помилок — у [error-codes.md](error-codes.md); перевірка кожного правила —
-у `db/tests/*.sql` (217 тестів).
+у `db/tests/*.sql` (254 тести).
 
 ## 5. Ролі та права
 
@@ -149,8 +167,8 @@ erDiagram
 |---|---|
 | `tt_owner` | власник об'єктів (DDL) |
 | `tt_viewer` | лише `SELECT` публічних даних: розклад (`v_timetable`), заняття журналу (`v_lesson`), довідники; у `teacher` — лише ПІБ і комісія, у `lesson_occurrence` — без приміток і причини скасування (колонкові права; причину показує `v_lesson`) |
-| `tt_student` | = `tt_viewer` (лише `SELECT`); група — з облікового запису (`fn_app_group_id()`), дисципліни з викладачами — `v_group_discipline` без годин |
-| `tt_teacher` | `tt_viewer` + «свої» представлення `v_my_load`, `v_my_workload` + `UPDATE (status, cancel_reason)` журналу; рядки обмежує RLS |
+| `tt_student` | = `tt_viewer` (лише `SELECT`); група — з облікового запису (`fn_app_group_id()`), дисципліни з викладачами — `v_group_discipline` без годин; пошта й кабінет викладачів; ПІБ і фото одногрупників (RLS), власний профіль — `v_my_student` |
+| `tt_teacher` | `tt_viewer` + «свої» представлення `v_my_load`, `v_my_workload` + `UPDATE (status, cancel_reason)` журналу; рядки обмежує RLS; контакти колег; ПІБ і фото студентів груп, де веде заняття (RLS) |
 | `tt_dispatcher` | `SELECT` усього (крім облікових записів) + DML на план, навантаження, розклад, журнал |
 | `tt_admin` | `tt_dispatcher` + DML на довідники, календар, групи, аудиторії; `UPDATE` політики; облікові записи; схема `perf` |
 | `tt_app` (логін) | член усіх п'яти ролей — підключення вебзастосунку |
@@ -180,6 +198,21 @@ erDiagram
 (`p_occurrence_read`). Власник таблиці (тригери, представлення) і суперкористувач (генератор, тести)
 RLS обходять. Ідентичність передає застосунок — RLS захищає від помилок у його коді (забутий фільтр),
 а не від довільного SQL: прямого доступу до БД користувачі не мають.
+
+**Особи й персональні дані.** Контакти — домени `email_address` (нижній регістр) і `phone_ua`
+(`+380XXXXXXXXX`). Контингент `student` пов'язаний з групою, а підгрупа — складеним FK
+`(group_id, subgroup_no) → subgroup` з `ON DELETE SET NULL (subgroup_no)` (PostgreSQL 15+): скасування поділу
+обнуляє лише номер підгрупи. Обліковий запис студента може вказувати на конкретну особу: складений FK
+`(student_id, group_id) → student (id, group_id)` з `ON UPDATE CASCADE` — переведення студента в іншу групу
+переносить і обліковий запис. Фото — окремі таблиці 1:1 (`teacher_photo`, `student_photo`), щоб `bytea` не
+читалося з основними рядками; `CHECK` дозволяє лише JPEG / PNG / WebP і перевіряє **сигнатуру вмісту**
+(«магічні байти»), розмір — до 512 КБ. Межі видимості: контакти викладачів — колонкові права
+(студенту — пошта й кабінет, викладачу — ще й телефон), контингент і фото студентів — RLS
+(`p_student_classmates`: своя група; `p_student_taught`: групи з `fn_app_teacher_groups()`); залікова
+книжка, дата народження й контакти студентів — лише навчальна частина, власні — через `v_my_student`.
+Власні контакти й фото викладач і студент змінюють `SECURITY DEFINER`-функціями `fn_app_set_my_contacts`,
+`fn_app_set_my_photo`, `fn_app_delete_my_photo` — вони змінюють лише рядок поточної особи (`TT070`, якщо
+обліковий запис не прив'язано до особи).
 
 **Аудит облікових записів.** Тригер `fn_trg_app_user_audit` (statement-level, transition tables) пише в
 `change_log` створення, зміну ролі, прив'язки, імені, блокування й видалення облікових записів. Скидання

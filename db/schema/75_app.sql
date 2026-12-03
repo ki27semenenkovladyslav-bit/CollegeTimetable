@@ -19,6 +19,7 @@ CREATE TABLE app_user (
     role           app_role      NOT NULL DEFAULT 'viewer',
     teacher_id     integer,
     group_id       integer,
+    student_id     integer,
     password_hash  text          NOT NULL,
     is_active      boolean       NOT NULL DEFAULT true,
     created_at     timestamptz   NOT NULL DEFAULT now(),
@@ -29,14 +30,19 @@ CREATE TABLE app_user (
     CONSTRAINT uq_app_user_teacher UNIQUE (teacher_id),
     CONSTRAINT fk_app_user_teacher FOREIGN KEY (teacher_id) REFERENCES teacher     ON DELETE SET NULL,
     CONSTRAINT fk_app_user_group   FOREIGN KEY (group_id)   REFERENCES study_group ON DELETE SET NULL,
+    -- студент — лише зі своєї групи (складений FK); переведення студента в іншу групу переносить
+    -- і обліковий запис (ON UPDATE CASCADE), видалення студента знімає лише цю прив'язку
+    CONSTRAINT uq_app_user_student UNIQUE (student_id),
+    CONSTRAINT fk_app_user_student FOREIGN KEY (student_id, group_id) REFERENCES student (id, group_id)
+        ON UPDATE CASCADE ON DELETE SET NULL (student_id),
     CONSTRAINT ck_app_user_login CHECK (login ~ '^[a-z][a-z0-9._-]{2,31}$'),
     CONSTRAINT ck_app_user_hash  CHECK (password_hash ~ '^\$2[abxy]\$'),
     -- прив'язка до особи: викладач → teacher_id, студент → group_id, інші ролі — без прив'язки
     CONSTRAINT ck_app_user_binding CHECK (
         CASE role
-            WHEN 'teacher' THEN teacher_id IS NOT NULL AND group_id IS NULL
+            WHEN 'teacher' THEN teacher_id IS NOT NULL AND group_id IS NULL AND student_id IS NULL
             WHEN 'student' THEN group_id IS NOT NULL AND teacher_id IS NULL
-            ELSE teacher_id IS NULL AND group_id IS NULL
+            ELSE teacher_id IS NULL AND group_id IS NULL AND student_id IS NULL
         END)
 );
 CREATE INDEX ix_app_user_group ON app_user (group_id) WHERE group_id IS NOT NULL;
@@ -44,6 +50,7 @@ COMMENT ON TABLE  app_user IS 'Користувачі вебзастосунку
 COMMENT ON COLUMN app_user.password_hash IS 'bcrypt (pgcrypto crypt/gen_salt(''bf'')); недоступний для читання ролям застосунку';
 COMMENT ON COLUMN app_user.teacher_id IS 'Викладач, від імені якого працює обліковий запис ролі teacher';
 COMMENT ON COLUMN app_user.group_id   IS 'Група студента (роль student)';
+COMMENT ON COLUMN app_user.student_id IS 'Студент цієї групи, від імені якого працює обліковий запис (необов''язково: профіль, фото)';
 
 -- ON DELETE SET NULL і CHECK ck_app_user_binding узгоджує тригер: обліковий запис, що втратив
 -- прив'язку (видалено викладача чи групу), стає «переглядачем» і блокується, а не ламає видалення.
@@ -172,6 +179,70 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = timetable, ext, pg_temp A
       AND a.is_active AND a.role = 'student'
 $$;
 
+CREATE FUNCTION fn_app_student_id() RETURNS integer
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = timetable, ext, pg_temp AS $$
+    SELECT a.student_id
+    FROM app_user a
+    WHERE a.login = nullif(current_setting('timetable.app_user', true), '')
+      AND a.is_active AND a.role = 'student'
+$$;
+
+-- Групи, у яких поточний викладач веде (вів) заняття за розкладом — межа видимості студентів (RLS)
+CREATE FUNCTION fn_app_teacher_groups() RETURNS SETOF integer
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = timetable, ext, pg_temp AS $$
+    SELECT DISTINCT sl.group_id
+    FROM schedule_slot sl
+    WHERE sl.teacher_id = fn_app_teacher_id()
+$$;
+
+-- ---------------------------------------------------------------------
+-- Самообслуговування: власні контакти й фото викладача або студента.
+-- SECURITY DEFINER змінює ЛИШЕ рядок поточної особи (fn_app_teacher_id / fn_app_student_id),
+-- тож ролям застосунку не потрібні права UPDATE на teacher чи student.
+-- ---------------------------------------------------------------------
+CREATE FUNCTION fn_app_set_my_contacts(p_email text, p_phone text) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = timetable, ext, pg_temp AS $$
+DECLARE
+    v_email email_address := lower(nullif(btrim(p_email), ''));
+    v_phone phone_ua      := nullif(regexp_replace(coalesce(p_phone, ''), '[\s()-]', '', 'g'), '');
+BEGIN
+    IF fn_app_teacher_id() IS NOT NULL THEN
+        UPDATE teacher SET email = v_email, phone = v_phone WHERE id = fn_app_teacher_id();
+    ELSIF fn_app_student_id() IS NOT NULL THEN
+        UPDATE student SET email = v_email, phone = v_phone WHERE id = fn_app_student_id();
+    ELSE
+        RAISE EXCEPTION 'Обліковий запис не прив''язано до викладача чи студента — власних контактів немає'
+            USING ERRCODE = 'TT070', CONSTRAINT = 'rule_profile_owner', TABLE = 'app_user';
+    END IF;
+END;
+$$;
+
+CREATE FUNCTION fn_app_set_my_photo(p_content bytea, p_content_type text) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = timetable, ext, pg_temp AS $$
+BEGIN
+    IF fn_app_teacher_id() IS NOT NULL THEN
+        INSERT INTO teacher_photo (teacher_id, content_type, content)
+        VALUES (fn_app_teacher_id(), p_content_type, p_content)
+        ON CONFLICT (teacher_id) DO UPDATE
+            SET content_type = EXCLUDED.content_type, content = EXCLUDED.content, updated_at = now();
+    ELSIF fn_app_student_id() IS NOT NULL THEN
+        INSERT INTO student_photo (student_id, content_type, content)
+        VALUES (fn_app_student_id(), p_content_type, p_content)
+        ON CONFLICT (student_id) DO UPDATE
+            SET content_type = EXCLUDED.content_type, content = EXCLUDED.content, updated_at = now();
+    ELSE
+        RAISE EXCEPTION 'Обліковий запис не прив''язано до викладача чи студента — фото немає кому призначити'
+            USING ERRCODE = 'TT070', CONSTRAINT = 'rule_profile_owner', TABLE = 'app_user';
+    END IF;
+END;
+$$;
+
+CREATE FUNCTION fn_app_delete_my_photo() RETURNS void
+LANGUAGE sql SECURITY DEFINER SET search_path = timetable, ext, pg_temp AS $$
+    DELETE FROM teacher_photo WHERE teacher_id = fn_app_teacher_id();
+    DELETE FROM student_photo WHERE student_id = fn_app_student_id();
+$$;
+
 -- Вікно журналу для викладача: найраніша дата заняття, статус якого він ще може змінити
 -- (current_date − policy.journal_edit_days; NULL — без обмеження). SECURITY DEFINER: роль
 -- tt_teacher не читає таблицю policy, а політика RLS виконується з правами того, хто змінює.
@@ -227,23 +298,25 @@ $$;
 -- Створення / оновлення облікового запису (демо-користувачі, скрипти): повторний запуск
 -- оновлює роль, прив'язку й пароль і знову активує запис
 CREATE FUNCTION fn_app_upsert_user(p_login text, p_display_name text, p_role app_role, p_password text,
-                                   p_teacher_id integer DEFAULT NULL, p_group_id integer DEFAULT NULL)
+                                   p_teacher_id integer DEFAULT NULL, p_group_id integer DEFAULT NULL,
+                                   p_student_id integer DEFAULT NULL)
 RETURNS integer
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = timetable, ext, pg_temp AS $$
 DECLARE
     v_id integer;
 BEGIN
     PERFORM fn_app_check_password(p_password);
-    INSERT INTO app_user (login, display_name, role, password_hash, teacher_id, group_id)
+    INSERT INTO app_user (login, display_name, role, password_hash, teacher_id, group_id, student_id)
     VALUES (lower(btrim(p_login)),
             coalesce(nullif(btrim(p_display_name), ''), fn_app_default_name(p_role, p_teacher_id, p_group_id),
                      lower(btrim(p_login))),
-            p_role, crypt(p_password, gen_salt('bf', 10)), p_teacher_id, p_group_id)
+            p_role, crypt(p_password, gen_salt('bf', 10)), p_teacher_id, p_group_id, p_student_id)
     ON CONFLICT (login) DO UPDATE
         SET display_name  = EXCLUDED.display_name,
             role          = EXCLUDED.role,
             teacher_id    = EXCLUDED.teacher_id,
             group_id      = EXCLUDED.group_id,
+            student_id    = EXCLUDED.student_id,
             password_hash = EXCLUDED.password_hash,
             is_active     = true
     RETURNING id INTO v_id;
@@ -561,3 +634,12 @@ LEFT JOIN LATERAL (
     OFFSET 0
 ) w ON true;
 COMMENT ON VIEW v_change_log IS 'Аудит змін (change_log): хто, коли, що (опис запису) і як змінено (поле: було → стало)';
+
+-- Власний профіль студента (залікова книжка, дата народження, контакти) — лише свій рядок.
+-- Представлення виконується з правами власника, тож колонкові права й RLS на student тут не заважають.
+CREATE VIEW v_my_student WITH (security_barrier) AS
+SELECT s.id, s.group_id, s.subgroup_no, s.full_name, s.short_name, s.record_book_no, s.birth_date,
+       s.email, s.phone
+FROM student s
+WHERE s.id = fn_app_student_id();
+COMMENT ON VIEW v_my_student IS 'Профіль поточного студента (fn_app_student_id)';

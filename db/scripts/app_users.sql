@@ -40,13 +40,26 @@ WITH grp AS (
 SELECT timetable.fn_app_upsert_user('teacher', candidate.full_name, 'teacher', :'web_password', candidate.id, NULL)
 FROM candidate;
 
-SELECT timetable.fn_app_upsert_user('student', 'Коваленко Андрій, студент ' || gy.group_code, 'student',
-                                    :'web_password', NULL, gy.group_id)
-FROM timetable.v_group_year gy
-JOIN timetable.academic_year y ON y.id = gy.academic_year_id
-WHERE gy.group_code = '4КІ1'
-ORDER BY (current_date BETWEEN y.starts_on AND y.ends_on) DESC, y.start_year DESC
-LIMIT 1;
+-- Студент — справжній запис контингенту 4КІ1 (перший за списком); без контингенту — лише група
+WITH grp AS (
+    SELECT gy.group_id, gy.group_code
+    FROM timetable.v_group_year gy
+    JOIN timetable.academic_year y ON y.id = gy.academic_year_id
+    WHERE gy.group_code = '4КІ1'
+    ORDER BY (current_date BETWEEN y.starts_on AND y.ends_on) DESC, y.start_year DESC
+    LIMIT 1
+)
+SELECT timetable.fn_app_upsert_user('student',
+           coalesce(s.last_name || ' ' || s.first_name, 'Студент') || ', студент ' || grp.group_code, 'student',
+           :'web_password', NULL, grp.group_id, s.id)
+FROM grp
+LEFT JOIN LATERAL (
+    SELECT st.id, st.last_name, st.first_name
+    FROM timetable.student st
+    WHERE st.group_id = grp.group_id
+    ORDER BY st.last_name, st.first_name, st.id
+    LIMIT 1
+) s ON true;
 \o
 
 SELECT u.login AS "Логін", u.role AS "Роль", u.display_name AS "Ім'я"

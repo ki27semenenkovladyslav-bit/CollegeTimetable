@@ -16,6 +16,15 @@ CREATE DOMAIN person_name AS text
     CHECK (VALUE ~ '^[А-ЩЬЮЯҐЄІЇ][а-щьюяґєіїʼ'']+(-[А-ЩЬЮЯҐЄІЇ][а-щьюяґєіїʼ'']+)?$');
 COMMENT ON DOMAIN person_name IS 'Прізвище / ім''я / по батькові українською, з великої літери';
 
+-- Контакти осіб: адреса e-mail у нижньому регістрі та український мобільний номер у форматі E.164
+CREATE DOMAIN email_address AS text
+    CONSTRAINT ck_email_address CHECK (VALUE ~ '^[a-z0-9][a-z0-9._%+-]{0,63}@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,24}$');
+COMMENT ON DOMAIN email_address IS 'Адреса електронної пошти (нижній регістр)';
+
+CREATE DOMAIN phone_ua AS text
+    CONSTRAINT ck_phone_ua CHECK (VALUE ~ '^\+380[0-9]{9}$');
+COMMENT ON DOMAIN phone_ua IS 'Номер телефону України у форматі +380XXXXXXXXX';
+
 -- Діапазон часу (для розкладу дзвінків): власний range-тип
 CREATE TYPE time_range AS RANGE (subtype = time);
 COMMENT ON TYPE time_range IS 'Діапазон часу доби (початок і кінець пари)';
@@ -131,6 +140,9 @@ CREATE TABLE teacher (
     rate           numeric(3,2)           NOT NULL DEFAULT 1.00,
     hired_on       date                   NOT NULL,
     dismissed_on   date,
+    email          email_address,
+    phone          phone_ua,
+    office_id      smallint,
     -- STORED, а не VIRTUAL: у PostgreSQL 18 віртуальні генеровані колонки ще не підтримують
     -- вирази над користувацькими типами (тут — домен person_name).
     full_name      text GENERATED ALWAYS AS (
@@ -142,6 +154,7 @@ CREATE TABLE teacher (
     CONSTRAINT fk_teacher_commission FOREIGN KEY (commission_id) REFERENCES cycle_commission,
     CONSTRAINT fk_teacher_position   FOREIGN KEY (position_id)   REFERENCES staff_position,
     CONSTRAINT uq_teacher_commission UNIQUE (id, commission_id),
+    CONSTRAINT uq_teacher_email      UNIQUE (email),
     CONSTRAINT ck_teacher_rate       CHECK (rate BETWEEN 0.25 AND 1.50 AND rate * 4 = trunc(rate * 4)),
     CONSTRAINT ck_teacher_employment CHECK (dismissed_on IS NULL OR dismissed_on >= hired_on)
 );
@@ -150,6 +163,9 @@ COMMENT ON TABLE  teacher IS 'Педагогічний працівник (ви�
 COMMENT ON COLUMN teacher.rate         IS 'Ставка (0,25 … 1,5 з кроком 0,25); норма навантаження = rate × policy.hours_per_rate';
 COMMENT ON COLUMN teacher.hired_on     IS 'Дата прийняття на роботу';
 COMMENT ON COLUMN teacher.dismissed_on IS 'Дата звільнення (NULL — працює)';
+COMMENT ON COLUMN teacher.email        IS 'Службова пошта (бачать усі ролі, крім публічного перегляду)';
+COMMENT ON COLUMN teacher.phone        IS 'Телефон (лише навчальна частина й колеги-викладачі)';
+COMMENT ON COLUMN teacher.office_id    IS 'Кабінет / лаборантська, де викладача можна знайти (FK додано після classroom)';
 COMMENT ON CONSTRAINT uq_teacher_commission ON teacher IS 'Ціль складеного FK "голова комісії — член комісії"';
 
 -- Голова комісії має бути членом цієї ж комісії: (head_teacher_id, id) -> teacher (id, commission_id).
@@ -210,6 +226,41 @@ CREATE TABLE subgroup (
 );
 COMMENT ON TABLE subgroup IS 'Підгрупа (рівно 0 або 2 на групу; сума студентів = студентам групи — відкладений тригер-обмеження)';
 
+-- Контингент: поіменний список студентів групи. study_group.students_count лишається плановою
+-- чисельністю (місткість аудиторій, поділ на підгрупи); генератор створює рівно стільки студентів.
+CREATE TABLE student (
+    id              integer       GENERATED ALWAYS AS IDENTITY,
+    group_id        integer       NOT NULL,
+    subgroup_no     smallint,
+    last_name       person_name   NOT NULL,
+    first_name      person_name   NOT NULL,
+    patronymic      person_name,
+    record_book_no  text          NOT NULL,
+    birth_date      date          NOT NULL,
+    email           email_address,
+    phone           phone_ua,
+    full_name       text GENERATED ALWAYS AS (
+                        last_name || ' ' || first_name || coalesce(' ' || patronymic, '')) STORED,
+    short_name      text GENERATED ALWAYS AS (
+                        last_name || ' ' || left(first_name, 1) || '.'
+                        || coalesce(' ' || left(patronymic, 1) || '.', '')) STORED,
+    CONSTRAINT pk_student PRIMARY KEY (id),
+    CONSTRAINT fk_student_group FOREIGN KEY (group_id) REFERENCES study_group ON DELETE CASCADE,
+    -- підгрупа — лише своєї групи; видалення поділу на підгрупи обнуляє тільки номер (PostgreSQL 15+)
+    CONSTRAINT fk_student_subgroup FOREIGN KEY (group_id, subgroup_no) REFERENCES subgroup
+        ON DELETE SET NULL (subgroup_no),
+    CONSTRAINT uq_student_record_book UNIQUE (record_book_no),
+    CONSTRAINT uq_student_email       UNIQUE (email),
+    CONSTRAINT uq_student_group       UNIQUE (id, group_id),
+    CONSTRAINT ck_student_record_book CHECK (record_book_no ~ '^[0-9]{2}-[0-9]{5}$'),
+    CONSTRAINT ck_student_birth_date  CHECK (birth_date BETWEEN DATE '1950-01-01' AND DATE '2020-12-31')
+);
+CREATE INDEX ix_student_group ON student (group_id, last_name, first_name);
+COMMENT ON TABLE  student IS 'Студент (контингент групи): ПІБ, залікова книжка, мінімальні контакти';
+COMMENT ON COLUMN student.record_book_no IS 'Номер залікової книжки: РР-ННННН (рік вступу й порядковий номер)';
+COMMENT ON COLUMN student.subgroup_no    IS 'Підгрупа (лише якщо група поділена; складений FK на subgroup)';
+COMMENT ON CONSTRAINT uq_student_group ON student IS 'Ціль складеного FK app_user (student_id, group_id): обліковий запис студента — у його ж групі';
+
 -- ---------------------------------------------------------------------
 -- Дисципліни та аудиторний фонд
 -- ---------------------------------------------------------------------
@@ -245,6 +296,9 @@ CREATE TABLE classroom (
     CONSTRAINT ck_classroom_capacity CHECK (capacity BETWEEN 1 AND 300)
 );
 COMMENT ON TABLE classroom IS 'Аудиторія (приміщення) коледжу';
+
+ALTER TABLE teacher ADD CONSTRAINT fk_teacher_office FOREIGN KEY (office_id) REFERENCES classroom ON DELETE SET NULL;
+CREATE INDEX ix_teacher_office ON teacher (office_id);
 
 -- ---------------------------------------------------------------------
 -- Календар: навчальні роки, семестри, тижні, розклад дзвінків
@@ -305,3 +359,40 @@ CREATE TABLE pair_slot (
     CONSTRAINT ex_pair_slot_overlap EXCLUDE USING gist (time_range(starts_at, ends_at) WITH &&)
 );
 COMMENT ON TABLE pair_slot IS 'Розклад дзвінків; пари не перетинаються в часі (EXCLUDE за власним range-типом)';
+
+-- ---------------------------------------------------------------------
+-- Фото осіб: окремі таблиці 1:1, щоб великі значення bytea не читалися разом з основними рядками.
+-- Тип — за білим списком, а вміст має починатися з сигнатури цього формату («магічні байти»):
+-- під виглядом фото не збережеш довільний файл. Розмір — до 512 КБ (браузер стискає перед завантаженням).
+-- ---------------------------------------------------------------------
+CREATE TABLE teacher_photo (
+    teacher_id    integer     NOT NULL,
+    content_type  text        NOT NULL,
+    content       bytea       NOT NULL,
+    updated_at    timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT pk_teacher_photo PRIMARY KEY (teacher_id),
+    CONSTRAINT fk_teacher_photo_teacher FOREIGN KEY (teacher_id) REFERENCES teacher ON DELETE CASCADE,
+    CONSTRAINT ck_teacher_photo_size CHECK (octet_length(content) BETWEEN 100 AND 524288),
+    CONSTRAINT ck_teacher_photo_type CHECK (
+        (content_type = 'image/jpeg' AND substring(content FROM 1 FOR 3) = '\xffd8ff'::bytea)
+        OR (content_type = 'image/png' AND substring(content FROM 1 FOR 8) = '\x89504e470d0a1a0a'::bytea)
+        OR (content_type = 'image/webp' AND substring(content FROM 1 FOR 4) = '\x52494646'::bytea
+                                        AND substring(content FROM 9 FOR 4) = '\x57454250'::bytea))
+);
+COMMENT ON TABLE teacher_photo IS 'Фото викладача (JPEG / PNG / WebP до 512 КБ; тип перевіряється за сигнатурою вмісту)';
+
+CREATE TABLE student_photo (
+    student_id    integer     NOT NULL,
+    content_type  text        NOT NULL,
+    content       bytea       NOT NULL,
+    updated_at    timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT pk_student_photo PRIMARY KEY (student_id),
+    CONSTRAINT fk_student_photo_student FOREIGN KEY (student_id) REFERENCES student ON DELETE CASCADE,
+    CONSTRAINT ck_student_photo_size CHECK (octet_length(content) BETWEEN 100 AND 524288),
+    CONSTRAINT ck_student_photo_type CHECK (
+        (content_type = 'image/jpeg' AND substring(content FROM 1 FOR 3) = '\xffd8ff'::bytea)
+        OR (content_type = 'image/png' AND substring(content FROM 1 FOR 8) = '\x89504e470d0a1a0a'::bytea)
+        OR (content_type = 'image/webp' AND substring(content FROM 1 FOR 4) = '\x52494646'::bytea
+                                        AND substring(content FROM 9 FOR 4) = '\x57454250'::bytea))
+);
+COMMENT ON TABLE student_photo IS 'Фото студента (ті самі правила, що й для викладача)';

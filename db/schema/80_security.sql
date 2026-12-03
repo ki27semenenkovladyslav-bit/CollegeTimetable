@@ -42,6 +42,19 @@ TO tt_viewer;
 -- Колонкові права: ПІБ і комісія — публічні; ставка, посада, категорія, дати роботи — ні
 GRANT SELECT (id, last_name, first_name, patronymic, full_name, short_name, commission_id)
     ON timetable.teacher TO tt_viewer;
+-- Фото викладачів — довідник обличь для всіх, хто увійшов
+GRANT SELECT ON timetable.teacher_photo TO tt_viewer;
+-- Контакти викладачів: пошту й кабінет бачать студенти й викладачі, телефон — лише колеги-викладачі
+-- (навчальна частина читає все). Публічний перегляд (tt_viewer) контактів не бачить.
+GRANT SELECT (email, office_id) ON timetable.teacher TO tt_student;
+GRANT SELECT (email, phone, office_id) ON timetable.teacher TO tt_teacher;
+-- Студенти: ПІБ і підгрупа — студентам своєї групи й викладачам, які в ній ведуть заняття
+-- (рядки обмежує RLS, див. розділ 9); залікова книжка, дата народження й контакти — лише
+-- навчальній частині (власні — через v_my_student).
+GRANT SELECT (id, group_id, subgroup_no, last_name, first_name, patronymic, full_name, short_name)
+    ON timetable.student TO tt_student, tt_teacher;
+GRANT SELECT ON timetable.student_photo TO tt_student, tt_teacher;
+GRANT SELECT ON timetable.v_my_student TO tt_student;
 -- Журнал занять: статус і заміни — публічні; примітки диспетчера й причини скасувань — ні
 -- (причину скасування публічні ролі бачать лише через v_lesson)
 GRANT SELECT (id, slot_id, lesson_date, status, substitute_teacher_id)
@@ -83,7 +96,10 @@ GRANT INSERT, UPDATE, DELETE ON
     timetable.academic_year,
     timetable.semester,
     timetable.study_week,
-    timetable.pair_slot
+    timetable.pair_slot,
+    timetable.student,
+    timetable.teacher_photo,
+    timetable.student_photo
 TO tt_admin;
 GRANT UPDATE ON timetable.policy TO tt_admin;
 
@@ -116,12 +132,12 @@ GRANT  EXECUTE ON ALL FUNCTIONS IN SCHEMA timetable TO tt_viewer;
 -- Керування обліковими записами — лише адміністратор
 REVOKE EXECUTE ON FUNCTION
     timetable.fn_app_create_user(text, text, timetable.app_role, text, integer, integer),
-    timetable.fn_app_upsert_user(text, text, timetable.app_role, text, integer, integer),
+    timetable.fn_app_upsert_user(text, text, timetable.app_role, text, integer, integer, integer),
     timetable.fn_app_set_password(integer, text)
 FROM tt_viewer;
 GRANT EXECUTE ON FUNCTION
     timetable.fn_app_create_user(text, text, timetable.app_role, text, integer, integer),
-    timetable.fn_app_upsert_user(text, text, timetable.app_role, text, integer, integer),
+    timetable.fn_app_upsert_user(text, text, timetable.app_role, text, integer, integer, integer),
     timetable.fn_app_set_password(integer, text)
 TO tt_admin;
 
@@ -169,6 +185,37 @@ CREATE POLICY p_occurrence_teacher_own ON timetable.lesson_occurrence
                 AND substitute_teacher_id IS NULL
                 AND EXISTS (SELECT 1 FROM timetable.schedule_slot s
                             WHERE s.id = slot_id AND s.teacher_id = (SELECT timetable.fn_app_teacher_id())));
+
+-- ---------------------------------------------------------------------
+-- 9. Row-level security контингенту: студент бачить лише свою групу, викладач — групи, у яких
+-- веде заняття (fn_app_teacher_groups), навчальна частина й аналітика — усіх. Фото студентів
+-- підпорядковані тим самим правилам через EXISTS по student (RLS діє й усередині підзапиту).
+-- ---------------------------------------------------------------------
+ALTER TABLE timetable.student ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY p_student_staff ON timetable.student
+    FOR ALL TO tt_dispatcher, tt_readonly
+    USING (true)
+    WITH CHECK (true);
+
+CREATE POLICY p_student_classmates ON timetable.student
+    FOR SELECT TO tt_student
+    USING (group_id = (SELECT timetable.fn_app_group_id()));
+
+CREATE POLICY p_student_taught ON timetable.student
+    FOR SELECT TO tt_teacher
+    USING (group_id IN (SELECT timetable.fn_app_teacher_groups()));
+
+ALTER TABLE timetable.student_photo ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY p_student_photo_staff ON timetable.student_photo
+    FOR ALL TO tt_dispatcher, tt_readonly
+    USING (true)
+    WITH CHECK (true);
+
+CREATE POLICY p_student_photo_visible ON timetable.student_photo
+    FOR SELECT TO tt_student, tt_teacher
+    USING (EXISTS (SELECT 1 FROM timetable.student s WHERE s.id = student_id));
 
 -- Генератор даних недоступний ролям застосунку
 REVOKE ALL ON SCHEMA seed FROM PUBLIC;
