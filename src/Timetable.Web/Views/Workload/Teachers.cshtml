@@ -33,7 +33,7 @@
             }
         </select>
     </div>
-    <p class="muted small" style="margin:0 0 8px">Викладачів: @Model.Rows.Count · понад норму: @over</p>
+    <p class="muted small" style="margin:0 0 8px">Викладачів: @Model.Rows.Count, понад норму: @over</p>
 </form>
 
 <div class="table-wrap">
@@ -68,7 +68,7 @@
             <td class="num">@r.ConductedHours</td>
             <td>
                 @if (css == "limit") { <span class="badge badge-danger">@r.LoadStatus</span> }
-                else if (css == "over") { <span class="badge badge-warn">@r.LoadStatus · @r.LoadPct.ToString("0")%</span> }
+                else if (css == "over") { <span class="badge badge-warn">@r.LoadStatus, @r.LoadPct.ToString("0")%</span> }
                 else { <span class="badge badge-ok">@r.LoadPct.ToString("0")%</span> }
             </td>
         </tr>

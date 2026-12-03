@@ -1,0 +1,54 @@
+@model ProfileCardModel
+@* «Мій профіль»: фото (або аватар з ініціалів), мінімальні дані й власні контакти.
+   Фото перед завантаженням стискає браузер (квадрат 480 px, JPEG) — див. data-photo у site.js;
+   тип і сигнатуру файлу ще раз перевіряє БД (CHECK ck_*_photo_type). *@
+<section class="profile-card" aria-label="Мій профіль">
+    <div class="profile-photo">
+        <img class="avatar-img avatar-xl" src="@Model.PhotoUrl" alt="Фото: @Model.FullName" width="112" height="112" data-photo-preview />
+        <form method="post" action="/profile/photo" enctype="multipart/form-data" class="photo-form">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+            <label class="photo-pick" title="Завантажити фото">
+                <icon name="camera" /><span class="sr-only">Завантажити фото</span>
+                <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" data-photo hidden />
+            </label>
+        </form>
+    </div>
+    <div class="profile-body">
+        <h2 class="profile-name">@Model.FullName</h2>
+        <p class="muted">@Model.Caption</p>
+        @if (Model.Facts.Count > 0)
+        {
+            <dl class="profile-facts">
+                @foreach (var (label, value) in Model.Facts)
+                {
+                    <div><dt>@label</dt><dd>@value</dd></div>
+                }
+            </dl>
+        }
+        <details class="profile-edit">
+            <summary class="btn btn-sm"><icon name="edit" />Мої контакти</summary>
+            <form method="post" action="/profile/contacts" class="contacts-form">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+                <div>
+                    <label for="my-email">Пошта</label>
+                    <input id="my-email" name="email" type="email" value="@Model.Email" placeholder="ім'я@домен" autocomplete="email" />
+                </div>
+                <div>
+                    <label for="my-phone">Телефон</label>
+                    <input id="my-phone" name="phone" type="tel" value="@(Model.Phone is null ? "" : PhoneFormat.Display(Model.Phone))" placeholder="+380 67 123 45 67" autocomplete="tel" />
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm">Зберегти</button>
+            </form>
+        </details>
+        @if (Model.HasPhoto)
+        {
+            <form method="post" action="/profile/photo/delete" class="inline" data-confirm="Видалити фото? Замість нього показуватиметься аватар з ініціалів.">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+                <button type="submit" class="btn-link small">видалити фото</button>
+            </form>
+        }
+    </div>
+</section>

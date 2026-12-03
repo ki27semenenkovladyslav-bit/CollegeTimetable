@@ -28,7 +28,7 @@
 
     function isTyping(target) {
         return target instanceof HTMLElement
-            && (target.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName));
+            && (target.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName) || !!target.closest(".combo"));
     }
 
     // ------------------------------------------------------------- тема: світла / темна / як у системі
@@ -123,8 +123,187 @@
         }
     });
 
+    // ------------------------------------------------------------- списки з пошуком (понад 12 варіантів або data-search)
+    // Власний список поверх звичайного <select>: сам select лишається у формі (значення, onchange, валідація),
+    // тож сервер і обробники нічого не помічають. Пошук — за підрядками без урахування регістру й апострофа.
+    function comboNormalize(text) {
+        return (text || "").toLowerCase().replace(/[’ʼ`']/g, "").replace(/\s+/g, " ").trim();
+    }
+
+    function enhanceSelect(select) {
+        if (select.multiple || select.closest(".palette") || select.hasAttribute("data-no-search") || select.dataset.combo) {
+            return;
+        }
+        select.dataset.combo = "1";
+        var wrap = document.createElement("div");
+        wrap.className = "combo";
+        select.parentNode.insertBefore(wrap, select);
+        wrap.appendChild(select);
+        select.classList.add("combo-native");
+        select.tabIndex = -1;
+        select.setAttribute("aria-hidden", "true");
+
+        var button = document.createElement("button");
+        button.type = "button";
+        button.className = "combo-button";
+        button.setAttribute("aria-haspopup", "listbox");
+        button.setAttribute("aria-expanded", "false");
+        if (select.id) {
+            var label = document.querySelector("label[for='" + select.id + "']");
+            if (label) {
+                label.setAttribute("for", select.id + "-combo");
+                button.id = select.id + "-combo";
+            }
+        }
+        var text = document.createElement("span");
+        text.className = "combo-text";
+        button.appendChild(text);
+        button.appendChild(svgIcon("#i-chevron-down"));
+        wrap.appendChild(button);
+
+        var panel = document.createElement("div");
+        panel.className = "combo-panel";
+        panel.hidden = true;
+        var search = document.createElement("input");
+        search.type = "search";
+        search.className = "combo-search";
+        search.placeholder = "Пошук…";
+        search.setAttribute("autocomplete", "off");
+        search.setAttribute("aria-label", "Пошук у списку");
+        var list = document.createElement("ul");
+        list.className = "combo-list";
+        list.setAttribute("role", "listbox");
+        panel.appendChild(search);
+        panel.appendChild(list);
+        wrap.appendChild(panel);
+
+        var shown = [];
+        var active = 0;
+
+        function syncLabel() {
+            var option = select.options[select.selectedIndex];
+            text.textContent = option ? option.text : "";
+            button.disabled = select.disabled;
+        }
+
+        function render() {
+            var tokens = comboNormalize(search.value).split(" ").filter(Boolean);
+            list.textContent = "";
+            shown = [];
+            Array.prototype.forEach.call(select.options, function (option, index) {
+                var hay = comboNormalize(option.text);
+                if (option.disabled || !tokens.every(function (t) { return hay.indexOf(t) >= 0; })) {
+                    return;
+                }
+                var li = document.createElement("li");
+                li.className = "combo-option";
+                li.setAttribute("role", "option");
+                li.textContent = option.text;
+                li.setAttribute("aria-selected", index === select.selectedIndex ? "true" : "false");
+                li.addEventListener("mousedown", function (e) { e.preventDefault(); choose(index); });
+                list.appendChild(li);
+                shown.push({ li: li, index: index });
+            });
+            if (shown.length === 0) {
+                var empty = document.createElement("li");
+                empty.className = "combo-empty";
+                empty.textContent = "Нічого не знайдено";
+                list.appendChild(empty);
+            }
+            var current = shown.findIndex(function (x) { return x.index === select.selectedIndex; });
+            active = search.value ? 0 : Math.max(0, current);
+            highlight();
+        }
+
+        function highlight() {
+            shown.forEach(function (x, i) { x.li.classList.toggle("is-active", i === active); });
+            if (shown[active]) {
+                shown[active].li.scrollIntoView({ block: "nearest" });
+            }
+        }
+
+        function open() {
+            if (select.disabled) {
+                return;
+            }
+            panel.hidden = false;
+            wrap.classList.add("is-open");
+            button.setAttribute("aria-expanded", "true");
+            search.value = "";
+            render();
+            search.focus();
+        }
+
+        function close(focusButton) {
+            panel.hidden = true;
+            wrap.classList.remove("is-open");
+            button.setAttribute("aria-expanded", "false");
+            if (focusButton) {
+                button.focus();
+            }
+        }
+
+        function choose(index) {
+            close(true);
+            if (select.selectedIndex !== index) {
+                select.selectedIndex = index;
+                syncLabel();
+                select.dispatchEvent(new Event("change", { bubbles: true }));
+            }
+        }
+
+        button.addEventListener("click", function () { if (panel.hidden) { open(); } else { close(false); } });
+        button.addEventListener("keydown", function (e) {
+            if (e.key === "ArrowDown" || e.key === "ArrowUp" || (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey)) {
+                e.preventDefault();
+                open();
+                if (e.key.length === 1) {
+                    search.value = e.key;
+                    render();
+                }
+            }
+        });
+        search.addEventListener("input", render);
+        search.addEventListener("keydown", function (e) {
+            if (e.key === "ArrowDown") {
+                e.preventDefault();
+                active = Math.min(active + 1, shown.length - 1);
+                highlight();
+            } else if (e.key === "ArrowUp") {
+                e.preventDefault();
+                active = Math.max(active - 1, 0);
+                highlight();
+            } else if (e.key === "Enter") {
+                e.preventDefault();
+                if (shown[active]) {
+                    choose(shown[active].index);
+                }
+            } else if (e.key === "Escape") {
+                e.preventDefault();
+                e.stopPropagation();
+                close(true);
+            } else if (e.key === "Tab") {
+                close(false);
+            }
+        });
+        document.addEventListener("mousedown", function (e) {
+            if (!panel.hidden && !wrap.contains(e.target)) {
+                close(false);
+            }
+        });
+        select.addEventListener("change", syncLabel);
+        new MutationObserver(syncLabel).observe(select, { childList: true, subtree: true, attributes: true });
+        syncLabel();
+    }
+
+    document.querySelectorAll("main select").forEach(function (select) {
+        if (select.hasAttribute("data-search") || select.options.length > 12) {
+            enhanceSelect(select);
+        }
+    });
+
     // ------------------------------------------------------------- адаптивні таблиці: підписи для карток на телефоні
-    document.querySelectorAll("main table:not(.grid)").forEach(function (table) {
+    function labelTable(table) {
         var head = table.tHead && table.tHead.rows[0];
         if (!head) {
             return;
@@ -142,7 +321,9 @@
             });
         });
         table.classList.add("table-cards");
-    });
+    }
+    window.ttLabelTable = labelTable;
+    document.querySelectorAll("main table:not(.grid)").forEach(labelTable);
 
     // ------------------------------------------------------------- сітка розкладу на телефоні: список днів
     // Будується з тієї самої таблиці (заняття — копії блоків, разом із формами дій); на ширших екранах прихований.
@@ -241,7 +422,7 @@
         var activeLink = document.querySelector(".side-nav .nav-link.active use");
         var inMenu = !!activeLink;
         var entry = {
-            url: here, label: h1.textContent.replace(/\s+/g, " ").trim(), detail: detail,
+            url: here, label: (document.title.split(" | ")[0] || h1.textContent).replace(/\s+/g, " ").trim(), detail: detail,
             icon: activeLink ? activeLink.getAttribute("href") : "#i-history"
         };
         var saved = [];
@@ -276,6 +457,226 @@
         box.hidden = false;
     })();
 
+    // ------------------------------------------------------------- картка заняття (натискання або Enter на блоці)
+    var card = null;
+    var cardFor = null;
+
+    function closeCard() {
+        if (card) {
+            var old = card;
+            old.classList.add("is-leaving");
+            window.setTimeout(function () { old.remove(); }, 220);
+            card = null;
+            if (cardFor) {
+                cardFor.classList.remove("is-carded");
+            }
+            cardFor = null;
+        }
+    }
+
+    function personRow(label, name, id) {
+        var row = document.createElement("div");
+        row.className = "lc-row";
+        var dt = document.createElement("span");
+        dt.className = "lc-label";
+        dt.textContent = label;
+        row.appendChild(dt);
+        if (id && /^\d+$/.test(id)) {
+            var a = document.createElement("a");
+            a.className = "person-link";
+            a.href = "/people/teacher/" + id;
+            var img = document.createElement("img");
+            img.className = "avatar-img avatar-sm";
+            img.src = "/photos/teacher/" + id;
+            img.alt = "";
+            img.width = img.height = 32;
+            a.appendChild(img);
+            var span = document.createElement("span");
+            span.textContent = name;
+            a.appendChild(span);
+            row.appendChild(a);
+        } else {
+            var v = document.createElement("span");
+            v.textContent = name;
+            row.appendChild(v);
+        }
+        return row;
+    }
+
+    function textRow(label, value, cls) {
+        var row = document.createElement("div");
+        row.className = "lc-row" + (cls ? " " + cls : "");
+        var dt = document.createElement("span");
+        dt.className = "lc-label";
+        dt.textContent = label;
+        var dd = document.createElement("span");
+        dd.textContent = value;
+        row.appendChild(dt);
+        row.appendChild(dd);
+        return row;
+    }
+
+    function openCard(lesson) {
+        closeCard();
+        var d = lesson.dataset;
+        card = document.createElement("div");
+        card.className = "lesson-card " + (lesson.className.match(/\b(LEC|PRAC|LAB)\b/) || [""])[0];
+        card.setAttribute("role", "dialog");
+        card.setAttribute("aria-label", d.discipline || "Заняття");
+        var head = document.createElement("div");
+        head.className = "lc-head";
+        var type = document.createElement("span");
+        type.className = "tag";
+        type.textContent = d.type || "";
+        head.appendChild(type);
+        if (d.status) {
+            var st = document.createElement("span");
+            st.className = "badge " + ({ conducted: "badge-ok", cancelled: "badge-danger", replaced: "badge-warn" }[d.statusCode] || "");
+            st.textContent = d.status;
+            head.appendChild(st);
+        }
+        var x = document.createElement("button");
+        x.type = "button";
+        x.className = "icon-btn lc-close";
+        x.title = "Закрити";
+        x.appendChild(svgIcon("#i-close"));
+        x.addEventListener("click", closeCard);
+        head.appendChild(x);
+        card.appendChild(head);
+        var title = document.createElement("h3");
+        title.textContent = d.discipline || "";
+        card.appendChild(title);
+        if (d.when) { card.appendChild(textRow("Коли", d.when)); }
+        if (d.group) { card.appendChild(textRow("Група", d.group)); }
+        if (d.room) { card.appendChild(textRow("Аудиторія", d.room)); }
+        if (d.teacher) { card.appendChild(personRow(d.substitute ? "За розкладом" : "Викладач", d.teacher, d.teacherId)); }
+        if (d.substitute) { card.appendChild(personRow("Замінює", d.substitute, d.substituteId)); }
+        if (d.reason) { card.appendChild(textRow("Причина", d.reason, "lc-reason")); }
+        document.body.appendChild(card);
+
+        // Поруч із блоком заняття (на телефоні — знизу екрана, див. CSS)
+        var r = lesson.getBoundingClientRect();
+        var w = card.offsetWidth, h = card.offsetHeight;
+        var left = Math.min(Math.max(12, r.left + r.width / 2 - w / 2), window.innerWidth - w - 12);
+        var top = r.bottom + 10;
+        if (top + h > window.innerHeight - 12) {
+            top = Math.max(12, r.top - h - 10);
+        }
+        card.style.left = left + "px";
+        card.style.top = top + "px";
+        card.style.transformOrigin = (r.left + r.width / 2 - left) + "px " + (top > r.top ? "0" : "100%");
+        cardFor = lesson;
+        lesson.classList.add("is-carded");
+        x.focus({ preventScroll: true });
+    }
+
+    document.addEventListener("click", function (e) {
+        var lesson = e.target.closest && e.target.closest("[data-card]");
+        if (lesson && !e.target.closest("form, a, button, select, input")) {
+            if (cardFor === lesson) {
+                closeCard();
+            } else {
+                openCard(lesson);
+            }
+            return;
+        }
+        if (card && !card.contains(e.target)) {
+            closeCard();
+        }
+    });
+    document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape" && card) {
+            var back = cardFor;
+            closeCard();
+            if (back) {
+                back.focus();
+            }
+        } else if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches("[data-card]")) {
+            e.preventDefault();
+            openCard(e.target);
+        }
+    });
+    window.addEventListener("resize", closeCard);
+    window.addEventListener("scroll", closeCard, { passive: true });
+
+    // ------------------------------------------------------------- дії без перезавантаження (form[data-ajax])
+    // Форма надсилається як завжди (POST → redirect → нова сторінка), але у фоні: з відповіді беруться
+    // лише змінений рядок журналу, блок заняття в сітці, тости й лічильники меню. Логіку відображення
+    // не дублюємо — її, як і раніше, рендерить сервер. Без JavaScript форма працює звичайно.
+    function swapFrom(doc, selector) {
+        var fresh = doc.querySelector(selector);
+        document.querySelectorAll(selector).forEach(function (old) {
+            if (!fresh) {
+                return;
+            }
+            var node = document.importNode(fresh, true);
+            old.replaceWith(node);
+            node.classList.add("is-updated");
+            var table = node.closest && node.closest("table");
+            if (table && !table.classList.contains("grid")) {
+                labelTable(table);
+            }
+        });
+    }
+
+    document.addEventListener("submit", function (e) {
+        var form = e.target;
+        if (!form.matches || !form.matches("form[data-ajax]") || form.hasAttribute("data-confirm") || !window.fetch) {
+            return;
+        }
+        e.preventDefault();
+        var body = new FormData(form);
+        if (e.submitter && e.submitter.name) {
+            body.append(e.submitter.name, e.submitter.value);
+        }
+        var holder = form.closest("[data-lesson-id]");
+        var id = holder && holder.getAttribute("data-lesson-id");
+        if (holder) {
+            holder.classList.add("is-busy");
+        }
+        form.querySelectorAll("button").forEach(function (b) { b.disabled = true; });
+        fetch(form.action, { method: "POST", body: body, credentials: "same-origin" })
+            .then(function (r) {
+                if (!r.ok) {
+                    throw new Error(String(r.status));
+                }
+                return r.text();
+            })
+            .then(function (html) {
+                var doc = new DOMParser().parseFromString(html, "text/html");
+                doc.querySelectorAll(".alert[data-toast]").forEach(function (a) { showToast(document.importNode(a, true)); });
+                if (id) {
+                    swapFrom(doc, "tr[data-lesson-id='" + id + "']");
+                    swapFrom(doc, ".lesson[data-lesson-id='" + id + "']");
+                }
+                // лічильники бічного меню
+                doc.querySelectorAll(".side-nav .nav-link").forEach(function (fresh) {
+                    var href = fresh.getAttribute("href");
+                    var mine = href && document.querySelector(".side-nav .nav-link[href='" + href + "']");
+                    if (!mine) {
+                        return;
+                    }
+                    var oldCount = mine.querySelector(".nav-count");
+                    var newCount = fresh.querySelector(".nav-count");
+                    if (oldCount) {
+                        oldCount.remove();
+                    }
+                    if (newCount) {
+                        mine.appendChild(document.importNode(newCount, true));
+                    }
+                });
+            })
+            .catch(function () {
+                form.removeAttribute("data-ajax");
+                form.submit();
+            })
+            .finally(function () {
+                if (holder) {
+                    holder.classList.remove("is-busy");
+                }
+            });
+    });
+
     // ------------------------------------------------------------- друк: завжди у світлій темі
     var themeBeforePrint = null;
     window.addEventListener("beforeprint", function () {
@@ -304,8 +705,11 @@
         window.setTimeout(remove, 400);
     }
 
-    if (toasts) {
-        document.querySelectorAll(".alert[data-toast]").forEach(function (alert) {
+    function showToast(alert) {
+        if (!toasts) {
+            return;
+        }
+        {
             toasts.appendChild(alert);
             var close = document.createElement("button");
             close.type = "button";
@@ -326,8 +730,10 @@
                 alert.addEventListener("mouseleave", function () { run.play(); });
                 alert.addEventListener("focusin", function () { run.pause(); });
             }
-        });
+        }
     }
+    window.ttToast = showToast;
+    document.querySelectorAll(".alert[data-toast]").forEach(showToast);
 
     // Новий пароль: кнопка «Скопіювати»
     document.querySelectorAll(".secret").forEach(function (secret) {
@@ -542,6 +948,8 @@
             list.push({ group: "Налаштування", label: root.getAttribute("data-sidebar") === "collapsed" ? "Розгорнути меню" : "Згорнути меню",
                         keywords: "бічне меню панель", icon: "#i-sidebar", note: "", run: toggleCollapse });
         }
+        list.push({ group: "Налаштування", label: "Огляд можливостей (демо-тур)", keywords: "тур допомога можливості", icon: "#i-sparkles",
+                    note: "", run: function () { window.setTimeout(startTour, 150); } });
         list.push({ group: "Налаштування", label: "Надрукувати сторінку", keywords: "друк pdf", icon: "#i-printer", note: "",
                     run: function () { window.print(); } });
         var logout = document.querySelector("[data-logout-form]");
@@ -683,6 +1091,164 @@
         });
     }
 
+    // ------------------------------------------------------------- демо-тур «Огляд можливостей»
+    var TOUR = [
+        [".side-nav", "Бічне меню", "Розділи вашої ролі. Підрозділи розгортаються, лічильники беруться з БД (скасування сьогодні, нерозподілені години, понад норму), унизу — нещодавні сторінки."],
+        ["[data-bell]", "Дзвінок", "Поточна пара чи перерва й відлік до дзвінка за київським часом. Клітинка «зараз» підсвічується й у сітці розкладу."],
+        [".search-trigger", "Палітра команд", "Ctrl+K або / — перехід до будь-якого розділу, дії сторінки, тема, друк і вихід без миші."],
+        ["[data-theme-toggle]", "Світла й темна теми", "Нова тема розходиться колом від кнопки, вибір запам'ятовується."],
+        [".dash-clock", "Годинник-табло", "Перекидні 3D-цифри, як на табло розкладу; хвилини змінюються наживо."],
+        [".board", "Табло семестру", "Показники семестру з представлень бази даних."],
+        [".chart3d", "Пари сьогодні", "Об'ємна діаграма занять за парами: проведено, заплановано, заміни, скасування. Поверніть її курсором."],
+        [".heatmap", "Аудиторії", "Теплова карта: яка частка аудиторій зайнята в кожній клітинці розкладу семестру."],
+        [".dash-events", "Події дня", "Скасування з причинами й заміни на сьогодні."],
+        [".profile-card", "Мій профіль", "Фото (браузер обрізає й стискає його перед завантаженням) і власні контакти; права перевіряє БД."],
+        [".week-nav", "Навігація", "Стрілки ← → на клавіатурі гортають тижні чи дні; тут же експорт у календар (.ics) і друк."],
+        [".grid .lesson[data-card], .agenda .lesson[data-card]", "Картка заняття", "Натисніть заняття — деталі, викладач із фото, причина скасування."],
+        ["#plan-controls", "Аналіз запитів", "Дерево плану або полум'яний графік EXPLAIN ANALYZE для варіантів до й після оптимізації."]
+    ];
+    var tour = null;
+
+    function visibleTarget(selector) {
+        var list = document.querySelectorAll(selector);
+        for (var i = 0; i < list.length; i++) {
+            var r = list[i].getBoundingClientRect();
+            if (r.width > 0 && r.height > 0 && getComputedStyle(list[i]).visibility !== "hidden") {
+                return list[i];
+            }
+        }
+        return null;
+    }
+
+    function endTour() {
+        if (!tour) {
+            return;
+        }
+        tour.root.classList.add("is-leaving");
+        var old = tour.root;
+        window.setTimeout(function () { old.remove(); }, 260);
+        root.classList.remove("is-touring");
+        tour = null;
+    }
+
+    function showStep(i) {
+        if (!tour) {
+            return;
+        }
+        if (i < 0 || i >= tour.steps.length) {
+            endTour();
+            return;
+        }
+        tour.index = i;
+        var step = tour.steps[i];
+        step.el.scrollIntoView({ block: "center", inline: "nearest", behavior: reducedMotion.matches ? "auto" : "smooth" });
+        tour.title.textContent = step.title;
+        tour.text.textContent = step.text;
+        tour.count.textContent = (i + 1) + " з " + tour.steps.length;
+        tour.back.disabled = i === 0;
+        tour.next.textContent = i === tour.steps.length - 1 ? "Готово" : "Далі";
+        tour.tip.classList.remove("is-in");
+        window.setTimeout(function () {
+            if (!tour) {
+                return;
+            }
+            var r = step.el.getBoundingClientRect();
+            var pad = 8;
+            var spot = tour.spot.style;
+            spot.left = (r.left - pad) + "px";
+            spot.top = (r.top - pad) + "px";
+            spot.width = (r.width + pad * 2) + "px";
+            spot.height = (r.height + pad * 2) + "px";
+            var tw = tour.tip.offsetWidth, th = tour.tip.offsetHeight;
+            var below = r.bottom + pad + 14;
+            var top = below + th < window.innerHeight - 12 ? below : Math.max(12, r.top - pad - 14 - th);
+            if (top + th > window.innerHeight - 12) {
+                top = Math.max(12, window.innerHeight - th - 12);
+            }
+            var left = Math.min(Math.max(12, r.left + r.width / 2 - tw / 2), window.innerWidth - tw - 12);
+            tour.tip.style.left = left + "px";
+            tour.tip.style.top = top + "px";
+            tour.tip.classList.add("is-in");
+            tour.next.focus({ preventScroll: true });
+        }, reducedMotion.matches ? 0 : 380);
+    }
+
+    function startTour() {
+        if (tour) {
+            return;
+        }
+        closeDrawer();
+        var steps = TOUR.map(function (s) { return { el: visibleTarget(s[0]), title: s[1], text: s[2] }; })
+                        .filter(function (s) { return s.el; });
+        if (steps.length === 0) {
+            return;
+        }
+        var box = document.createElement("div");
+        box.className = "tour";
+        box.setAttribute("role", "dialog");
+        box.setAttribute("aria-label", "Огляд можливостей");
+        var spot = document.createElement("div");
+        spot.className = "tour-spot";
+        var tip = document.createElement("div");
+        tip.className = "tour-tip";
+        var count = document.createElement("span");
+        count.className = "tour-count";
+        var title = document.createElement("h3");
+        var text = document.createElement("p");
+        var bar = document.createElement("div");
+        bar.className = "tour-bar";
+        var skip = document.createElement("button");
+        skip.type = "button";
+        skip.className = "btn-link small";
+        skip.textContent = "Завершити";
+        var back = document.createElement("button");
+        back.type = "button";
+        back.className = "btn btn-sm";
+        back.textContent = "Назад";
+        var next = document.createElement("button");
+        next.type = "button";
+        next.className = "btn btn-sm btn-primary";
+        bar.appendChild(skip);
+        bar.appendChild(back);
+        bar.appendChild(next);
+        tip.appendChild(count);
+        tip.appendChild(title);
+        tip.appendChild(text);
+        tip.appendChild(bar);
+        box.appendChild(spot);
+        box.appendChild(tip);
+        document.body.appendChild(box);
+        root.classList.add("is-touring");
+        tour = { root: box, spot: spot, tip: tip, title: title, text: text, count: count, back: back, next: next, steps: steps, index: 0 };
+        skip.addEventListener("click", endTour);
+        back.addEventListener("click", function () { showStep(tour.index - 1); });
+        next.addEventListener("click", function () { showStep(tour.index + 1); });
+        box.addEventListener("click", function (e) {
+            if (e.target === box || e.target === spot) {
+                endTour();
+            }
+        });
+        showStep(0);
+    }
+
+    document.querySelectorAll("[data-tour]").forEach(function (b) { b.addEventListener("click", startTour); });
+    window.addEventListener("resize", function () { if (tour) { showStep(tour.index); } });
+    document.addEventListener("keydown", function (e) {
+        if (!tour) {
+            return;
+        }
+        if (e.key === "Escape") {
+            e.preventDefault();
+            endTour();
+        } else if (e.key === "ArrowRight") {
+            e.preventDefault();
+            showStep(tour.index + 1);
+        } else if (e.key === "ArrowLeft") {
+            e.preventDefault();
+            showStep(tour.index - 1);
+        }
+    }, true);
+
     // ------------------------------------------------------------- гарячі клавіші
     document.addEventListener("keydown", function (e) {
         // Ctrl+K / Cmd+K — за фізичною клавішею, тож працює й в українській розкладці
@@ -699,7 +1265,7 @@
             closeDrawer();
             return;
         }
-        if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || isTyping(e.target) || (palette && palette.open)) {
+        if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || isTyping(e.target) || (palette && palette.open) || tour) {
             return;
         }
         if (e.key === "/") {

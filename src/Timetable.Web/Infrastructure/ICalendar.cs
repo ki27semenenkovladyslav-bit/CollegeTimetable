@@ -10,24 +10,6 @@ namespace Timetable.Web.Infrastructure;
 /// </summary>
 public static class ICalendar
 {
-    private static readonly TimeZoneInfo Kyiv = FindKyiv();
-
-    private static TimeZoneInfo FindKyiv()
-    {
-        foreach (var id in new[] { "Europe/Kyiv", "Europe/Kiev", "FLE Standard Time" })
-        {
-            try
-            {
-                return TimeZoneInfo.FindSystemTimeZoneById(id);
-            }
-            catch (Exception e) when (e is TimeZoneNotFoundException or InvalidTimeZoneException)
-            {
-                // наступний варіант ідентифікатора (IANA / Windows)
-            }
-        }
-        return TimeZoneInfo.Local;
-    }
-
     /// <param name="calendarName">Назва календаря (X-WR-CALNAME).</param>
     /// <param name="teacherPerspective">Календар викладача: в описі — група; студента — викладач.</param>
     /// <param name="meTeacherId">Викладач-власник календаря (щоб позначити його заміни).</param>
@@ -93,7 +75,7 @@ public static class ICalendar
     }
 
     private static DateTime ToUtc(DateOnly date, TimeOnly time) =>
-        TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(date.ToDateTime(time), DateTimeKind.Unspecified), Kyiv);
+        TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(date.ToDateTime(time), DateTimeKind.Unspecified), Infrastructure.Kyiv.Zone);
 
     private static string Utc(DateTime utc) => utc.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture);
 

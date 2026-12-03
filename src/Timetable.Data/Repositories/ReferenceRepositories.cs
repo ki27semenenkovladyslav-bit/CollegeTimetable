@@ -53,6 +53,14 @@ public sealed class CalendarRepository(UnitOfWork uow) : RepositoryBase(uow)
 
 public sealed class LookupRepository(UnitOfWork uow) : RepositoryBase(uow)
 {
+    /// <summary>Аудиторії для вибору кабінету викладача: «1-323 · комп'ютерний клас».</summary>
+    public Task<IReadOnlyList<Lookup>> RoomsAsync(CancellationToken ct = default) =>
+        QueryAsync<Lookup>("""
+            SELECT r.id, r.building || '-' || r.room_no || ' · ' || rt.name AS name
+            FROM classroom r JOIN room_type rt ON rt.id = r.room_type_id
+            ORDER BY r.building, length(r.room_no), r.room_no
+            """, ct: ct);
+
     public Task<IReadOnlyList<Lookup>> CommissionsAsync(CancellationToken ct = default) =>
         QueryAsync<Lookup>("SELECT id, name FROM cycle_commission ORDER BY name", ct: ct);
 
@@ -96,9 +104,10 @@ public sealed class TeacherRepository(UnitOfWork uow) : RepositoryBase(uow)
             SELECT t.id, t.last_name, t.first_name, t.patronymic, t.full_name, t.short_name,
                    t.commission_id, c.name AS commission, t.position_id, p.name AS position,
                    t.category::text AS category, fn_category_name(t.category) AS category_name,
-                   t.rate, t.hired_on, t.dismissed_on,
+                   t.rate, t.hired_on, t.dismissed_on, t.email, t.phone, t.office_id,
                    (t.dismissed_on IS NULL OR t.dismissed_on >= current_date) AS is_active,
-                   coalesce(c.head_teacher_id = t.id, false) AS is_commission_head
+                   coalesce(c.head_teacher_id = t.id, false) AS is_commission_head,
+                   EXISTS (SELECT 1 FROM teacher_photo ph WHERE ph.teacher_id = t.id) AS has_photo
             FROM teacher t
             JOIN cycle_commission c ON c.id = t.commission_id
             JOIN staff_position p   ON p.id = t.position_id
@@ -108,9 +117,9 @@ public sealed class TeacherRepository(UnitOfWork uow) : RepositoryBase(uow)
     public Task<int> CreateAsync(TeacherInput t, CancellationToken ct = default) =>
         ScalarGuardedAsync<int>("""
             INSERT INTO teacher (last_name, first_name, patronymic, commission_id, position_id,
-                                 category, rate, hired_on, dismissed_on)
+                                 category, rate, hired_on, dismissed_on, email, phone, office_id)
             VALUES (@LastName, @FirstName, @Patronymic, @CommissionId, @PositionId,
-                    @Category::qualification_category, @Rate, @HiredOn, @DismissedOn)
+                    @Category::qualification_category, @Rate, @HiredOn, @DismissedOn, @Email, @Phone, @OfficeId)
             RETURNING id
             """, t, ct);
 
@@ -120,17 +129,19 @@ public sealed class TeacherRepository(UnitOfWork uow) : RepositoryBase(uow)
             SET last_name = @LastName, first_name = @FirstName, patronymic = @Patronymic,
                 commission_id = @CommissionId, position_id = @PositionId,
                 category = @Category::qualification_category, rate = @Rate,
-                hired_on = @HiredOn, dismissed_on = @DismissedOn
+                hired_on = @HiredOn, dismissed_on = @DismissedOn,
+                email = @Email, phone = @Phone, office_id = @OfficeId
             WHERE id = @Id
             """, new { Id = id, t.LastName, t.FirstName, t.Patronymic, t.CommissionId, t.PositionId,
-                       t.Category, t.Rate, t.HiredOn, t.DismissedOn }, ct);
+                       t.Category, t.Rate, t.HiredOn, t.DismissedOn, t.Email, t.Phone, t.OfficeId }, ct);
 
     public Task<int> DeleteAsync(int id, CancellationToken ct = default) =>
         ExecuteGuardedAsync("DELETE FROM teacher WHERE id = @id", new { id }, ct);
 }
 
 public sealed record TeacherInput(string LastName, string FirstName, string? Patronymic, int CommissionId,
-                                  int PositionId, string Category, decimal Rate, DateOnly HiredOn, DateOnly? DismissedOn);
+                                  int PositionId, string Category, decimal Rate, DateOnly HiredOn, DateOnly? DismissedOn,
+                                  string? Email, string? Phone, int? OfficeId);
 
 public sealed class ClassroomRepository(UnitOfWork uow) : RepositoryBase(uow)
 {

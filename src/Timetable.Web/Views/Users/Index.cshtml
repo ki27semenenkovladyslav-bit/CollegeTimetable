@@ -28,7 +28,7 @@
                 @if (u.IsActive) { <span class="badge badge-ok">активний</span> }
                 else { <span class="badge badge-danger">заблоковано</span> }
             </td>
-            <td class="nowrap small">@(u.LastLoginAt?.ToLocalTime().ToString("dd.MM.yyyy HH:mm") ?? "—")</td>
+            <td class="nowrap small">@(u.LastLoginAt.ToKyiv()?.ToString("dd.MM.yyyy HH:mm") ?? "—")</td>
             <td class="actions">
                 <a asp-action="Edit" asp-route-id="@u.Id">змінити</a>
                 @if (!self)

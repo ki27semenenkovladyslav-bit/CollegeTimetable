@@ -26,6 +26,10 @@ public sealed class TeacherRow
     public DateOnly? DismissedOn { get; init; }
     public bool IsActive { get; init; }
     public bool IsCommissionHead { get; init; }
+    public string? Email { get; init; }
+    public string? Phone { get; init; }
+    public int? OfficeId { get; init; }
+    public bool HasPhoto { get; init; }
 }
 
 public sealed class ClassroomRow
@@ -147,4 +151,12 @@ public sealed class NavCounters
 
     /// <summary>Викладачі з річним навантаженням понад норму ставки.</summary>
     public int TeachersOverNorm { get; init; }
+}
+
+/// <summary>Зайнятість аудиторій у клітинці розкладу (день тижня × пара) за семестр.</summary>
+public sealed class RoomHeatCell
+{
+    public int DayOfWeek { get; init; }
+    public int PairNo { get; init; }
+    public int Busy { get; init; }
 }

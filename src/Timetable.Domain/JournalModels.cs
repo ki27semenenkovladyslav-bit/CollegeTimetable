@@ -129,6 +129,7 @@ public sealed class GroupDisciplineRow
     public string LessonTypeCode { get; init; } = "";
     public string LessonType { get; init; } = "";
     public int? SubgroupNo { get; init; }
+    public int TeacherId { get; init; }
     public string Teacher { get; init; } = "";
     public string TeacherFullName { get; init; } = "";
 }

@@ -9,12 +9,16 @@
 <div class="page-head">
     <div>
         <h1>Мій кабінет</h1>
-        <p class="subtitle">@(t is null ? "Обліковий запис не прив'язано до викладача" : $"{t.FullName} · циклова комісія «{t.Commission}»")</p>
+        <p class="subtitle">@(t is null ? "Обліковий запис не прив'язано до викладача" : $"{t.FullName}, циклова комісія «{t.Commission}»")</p>
     </div>
 </div>
 
 @if (t is not null)
 {
+    var facts = new List<(string, string)> { ("Комісія", t.Commission) };
+    <partial name="_ProfileCard" model="@(new ProfileCardModel(t.FullName, "Викладач. Фото й контакти бачать студенти ваших груп і колеги",
+        "/photos/teacher/" + t.Id, Model.Contacts?.HasPhoto ?? false, Model.Contacts?.Email, Model.Contacts?.Phone, "/cabinet", facts))" />
+
     <h2 id="week">Розклад на тиждень</h2>
     <partial name="_WeekGrid" model="Model.Week" />
 
@@ -35,11 +39,11 @@
             @foreach (var l in Model.Week.Lessons)
             {
                 var asSubstitute = l.SubstituteTeacherId == t.Id;
-                <tr class="@(l.Status == LessonStatuses.Cancelled ? "row-cancelled" : "")">
+                <tr class="@(l.Status == LessonStatuses.Cancelled ? "row-cancelled" : "")" data-lesson-id="@l.Id">
                     <td class="nowrap">@WeekView.DayNames[(int)l.LessonDate.DayOfWeek], @l.LessonDate.ToString("dd.MM")</td>
-                    <td class="nowrap">@l.PairNo · @l.StartsAt.ToString("HH:mm")</td>
+                    <td class="nowrap"><strong>@l.PairNo</strong> <span class="muted">о @l.StartsAt.ToString("HH:mm")</span></td>
                     <td class="nowrap">@l.GroupLabel</td>
-                    <td>@l.Discipline <span class="muted">· @l.LessonType</span></td>
+                    <td>@l.Discipline <span class="muted">@l.LessonType.ToLower()</span></td>
                     <td class="nowrap">@l.Classroom</td>
                     <td class="nowrap">
                         @switch (l.Status)
@@ -59,7 +63,7 @@
                         {
                             @if (l.Status != LessonStatuses.Conducted && l.LessonDate <= today)
                             {
-                                <form asp-action="SetStatus" method="post" class="inline">
+                                <form asp-action="SetStatus" method="post" class="inline" data-ajax>
                                     <input type="hidden" name="lessonId" value="@l.Id" />
                                     <input type="hidden" name="status" value="@LessonStatuses.Conducted" />
                                     <input type="hidden" name="week" value="@WeekView.Iso(Model.Week.Monday)" />
@@ -70,7 +74,7 @@
                             {
                                 <details class="inline-form">
                                     <summary class="btn btn-sm btn-danger">Скасувати…</summary>
-                                    <form asp-action="SetStatus" method="post" class="reason-form">
+                                    <form asp-action="SetStatus" method="post" class="reason-form" data-ajax>
                                         <input type="hidden" name="lessonId" value="@l.Id" />
                                         <input type="hidden" name="status" value="@LessonStatuses.Cancelled" />
                                         <input type="hidden" name="week" value="@WeekView.Iso(Model.Week.Monday)" />
@@ -99,7 +103,7 @@
         var css = load.LoadStatus == "понад граничне" ? "limit" : load.LoadStatus == "перевищення норми" ? "over" : "";
         <div class="cards">
             <div class="card"><div class="value">@load.NormHours</div><div class="label">норма, год (ставка @load.Rate.ToString("0.##"))</div></div>
-            <div class="card"><div class="value">@load.AssignedHours</div><div class="label">розподілено · @load.LoadPct.ToString("0.#")% норми</div></div>
+            <div class="card"><div class="value">@load.AssignedHours</div><div class="label">розподілено, @load.LoadPct.ToString("0.#")% норми</div></div>
             <div class="card"><div class="value">@load.TimetableHours</div><div class="label">аудиторних годин у розкладі</div></div>
             <div class="card"><div class="value">@load.ConductedHours</div><div class="label">проведено@(load.SubstitutionHours > 0 ? $", з них заміни — {load.SubstitutionHours}" : "")</div></div>
         </div>

@@ -44,6 +44,7 @@
             <td class="num">@(g.Subgroup1 is null ? "—" : $"{g.Subgroup1} + {g.Subgroup2}")</td>
             <td class="small">@g.Curator</td>
             <td class="actions">
+                <a href="/people/group/@g.GroupId">Студенти</a>
                 <a asp-controller="Timetable" asp-action="Index" asp-route-mode="Group" asp-route-id="@g.GroupId">Розклад</a>
                 @if (canEdit)
                 {

@@ -46,6 +46,7 @@ public sealed class WeekView
 public sealed class CabinetPageModel
 {
     public TeacherInfo? Teacher { get; init; }
+    public MyTeacherContacts? Contacts { get; init; }
     public WeekView Week { get; init; } = new();
     public MyLoadRow? Load { get; init; }
     public IReadOnlyList<MyWorkloadRow> Workload { get; init; } = [];
@@ -68,6 +69,8 @@ public sealed class CabinetPageModel
 public sealed class StudentPageModel
 {
     public StudentGroupInfo? Group { get; init; }
+    public MyStudentProfile? Me { get; init; }
+    public IReadOnlyList<StudentRow> Classmates { get; init; } = [];
     public WeekView Week { get; init; } = new();
     public IReadOnlyList<GroupDisciplineRow> Disciplines { get; init; } = [];
     public string? SemesterLabel { get; init; }

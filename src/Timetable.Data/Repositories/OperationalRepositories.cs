@@ -331,6 +331,18 @@ public sealed class DashboardRepository(UnitOfWork uow) : RepositoryBase(uow)
             LIMIT @limit
             """, new { semesterId, today, dayOfWeek = IsoDayOfWeek(today), limit }, ct);
 
+    /// <summary>
+    /// Скільки різних аудиторій зайнято в кожній клітинці розкладу (день × пара) за семестр — для теплової
+    /// карти. Слоти чисельника й знаменника рахуються разом: аудиторія зайнята хоча б через тиждень.
+    /// </summary>
+    public Task<IReadOnlyList<RoomHeatCell>> RoomHeatAsync(int semesterId, CancellationToken ct = default) =>
+        QueryAsync<RoomHeatCell>("""
+            SELECT sl.day_of_week, sl.pair_no, count(DISTINCT sl.classroom_id)::int AS busy
+            FROM schedule_slot sl
+            WHERE sl.semester_id = @semesterId
+            GROUP BY sl.day_of_week, sl.pair_no
+            """, new { semesterId }, ct);
+
     /// <summary>Межі семестру й кількість тижнів.</summary>
     public Task<SemesterProgressRow?> ProgressAsync(int semesterId, CancellationToken ct = default) =>
         QuerySingleOrDefaultAsync<SemesterProgressRow>("""

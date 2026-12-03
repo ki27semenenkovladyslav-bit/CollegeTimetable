@@ -37,7 +37,7 @@
     @if (Model.GroupId is not null)
     {
         <p class="muted small" style="margin:0 0 8px">
-            @groupName: розподілено @totalAssigned з @totalPlan год ·
+            @groupName: розподілено @totalAssigned з @totalPlan год;
             <a asp-controller="Timetable" asp-action="Index" asp-route-semester="@Model.SemesterId" asp-route-mode="Group" asp-route-id="@Model.GroupId">розклад групи</a>
         </p>
     }
@@ -51,12 +51,12 @@
         <div class="item-head">
             <div>
                 <span class="item-title">@row.Discipline</span>
-                <span class="muted"> · @row.LessonType</span>
+                <span class="muted">@row.LessonType.ToLower()</span>
                 @if (row.BySubgroups) { <span class="badge">по підгрупах</span> }
                 @if (!row.IsScheduled) { <span class="badge">позааудиторна</span> }
             </div>
             <div class="small">
-                план @row.PlanHours год@(row.BySubgroups ? " × 2 підгрупи" : "") ·
+                план @row.PlanHours год@(row.BySubgroups ? " × 2 підгрупи" : ""),
                 розподілено @row.AssignedHours / @row.TeacherHoursNeeded
                 @if (row.UnassignedHours > 0)
                 {
@@ -68,7 +68,7 @@
                 }
                 @if (row.IsScheduled)
                 {
-                    <span class="muted"> · у розкладі @row.ScheduledHours год</span>
+                    <span class="muted">, у розкладі @row.ScheduledHours год</span>
                 }
             </div>
         </div>
@@ -116,7 +116,7 @@
                     <option value="">— викладач —</option>
                     @foreach (var t in Model.Teachers.OrderByDescending(t => t.CommissionId == row.CommissionId).ThenBy(t => t.ShortName))
                     {
-                        <option value="@t.Id">@(t.CommissionId == row.CommissionId ? "" : "· ")@t.ShortName — @t.AssignedHours / @t.NormHours год</option>
+                        <option value="@t.Id">@(t.CommissionId == row.CommissionId ? "" : "(інша комісія) ")@t.ShortName — @t.AssignedHours / @t.NormHours год</option>
                     }
                 </select>
                 @if (row.BySubgroups)

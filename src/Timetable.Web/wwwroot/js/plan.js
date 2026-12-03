@@ -161,6 +161,53 @@
         return li;
     }
 
+    // Назва вузла: стратегія, Parallel, сам вузол (для дерева й полум'яного графіка)
+    function nodeTitle(node) {
+        var title = node["Node Type"];
+        if (node["Strategy"] && node["Strategy"] !== "Plain") {
+            title = node["Strategy"] + " " + title;
+        }
+        if (node["Parallel Aware"]) {
+            title = "Parallel " + title;
+        }
+        return title;
+    }
+
+    // Полум'яний графік (icicle): ширина — частка повного часу вузла від батьківського,
+    // колір — частка власного часу від усього запиту. Діти не можуть зайняти більше 100 % батька
+    // (у паралельних планах сума часу воркерів буває більшою за час Gather — нормуємо).
+    function flameNode(node, totalMs, depth) {
+        var ms = inclusive(node);
+        var children = node["Plans"] || [];
+        var childSum = children.reduce(function (sum, c) { return sum + inclusive(c); }, 0);
+        var own = Math.max(0, ms - childSum);
+        var heat = totalMs > 0 ? Math.min(1, (own / totalMs) * 2.2) : 0;
+        var wrap = el("div", "fl-node");
+        var bar = el("div", "fl-bar");
+        bar.style.setProperty("--heat", heat.toFixed(3));
+        bar.style.setProperty("--depth", depth);
+        var rel = describe(node);
+        bar.title = nodeTitle(node) + (rel ? " " + rel : "") + "\n" + fmtMs(ms) + ", власний ≈ " + fmtMs(own) +
+            "\nрядків " + fmtNum(node["Actual Rows"]) + " (оцінка " + fmtNum(node["Plan Rows"]) + ")" +
+            ((node["Actual Loops"] || 1) > 1 ? ", loops " + fmtNum(node["Actual Loops"]) : "");
+        bar.appendChild(el("span", "fl-name", nodeTitle(node)));
+        bar.appendChild(el("span", "fl-ms", fmtMs(ms)));
+        wrap.appendChild(bar);
+        if (children.length) {
+            var row = el("div", "fl-children");
+            var base = Math.max(ms, childSum) || 1;
+            children.forEach(function (child) {
+                var n = flameNode(child, totalMs, depth + 1);
+                n.style.width = (inclusive(child) / base * 100).toFixed(2) + "%";
+                row.appendChild(n);
+            });
+            wrap.appendChild(row);
+        }
+        return wrap;
+    }
+
+    var viewMode = "tree";
+
     function renderPlan(target, data) {
         target.textContent = "";
         var explain = data.plan[0];
@@ -173,11 +220,17 @@
             " · буфери hit " + fmtNum(rootNode["Shared Hit Blocks"]) + " / read " + fmtNum(rootNode["Shared Read Blocks"])));
         target.appendChild(head);
 
-        var tree = el("div", "plan");
-        var ul = el("ul");
-        ul.appendChild(renderNode(rootNode, totalMs));
-        tree.appendChild(ul);
-        target.appendChild(tree);
+        if (viewMode === "flame") {
+            var flame = el("div", "flame");
+            flame.appendChild(flameNode(rootNode, totalMs, 0));
+            target.appendChild(flame);
+        } else {
+            var tree = el("div", "plan");
+            var ul = el("ul");
+            ul.appendChild(renderNode(rootNode, totalMs));
+            tree.appendChild(ul);
+            target.appendChild(tree);
+        }
 
         if (data.sql) {
             var details = el("details", "sql");
@@ -228,6 +281,17 @@
         load(selectB.value, viewB);
     }
 
+    document.querySelectorAll("input[name='plan-view']").forEach(function (radio) {
+        radio.addEventListener("change", function () {
+            viewMode = radio.value;
+            var hint = document.getElementById("flame-hint");
+            if (hint) {
+                hint.hidden = viewMode !== "flame";
+            }
+            load(selectA.value, viewA);
+            load(selectB.value, viewB);
+        });
+    });
     querySelect.addEventListener("change", fillVariants);
     selectA.addEventListener("change", function () { load(selectA.value, viewA); });
     selectB.addEventListener("change", function () { load(selectB.value, viewB); });

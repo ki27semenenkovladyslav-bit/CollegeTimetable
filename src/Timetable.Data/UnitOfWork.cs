@@ -32,6 +32,7 @@ public interface IUnitOfWork : IAsyncDisposable
     CabinetRepository Cabinet { get; }
     StudentRepository Student { get; }
     HistoryRepository History { get; }
+    PeopleRepository People { get; }
 
     /// <summary>Попередження (RAISE WARNING) з тригерів, напр. «перевищення норми ставки».</summary>
     IReadOnlyList<string> Notices { get; }
@@ -68,6 +69,7 @@ public sealed class UnitOfWork : IUnitOfWork
         Cabinet = new CabinetRepository(this);
         Student = new StudentRepository(this);
         History = new HistoryRepository(this);
+        People = new PeopleRepository(this);
     }
 
     public CalendarRepository Calendar { get; }
@@ -85,6 +87,7 @@ public sealed class UnitOfWork : IUnitOfWork
     public CabinetRepository Cabinet { get; }
     public StudentRepository Student { get; }
     public HistoryRepository History { get; }
+    public PeopleRepository People { get; }
 
     public IReadOnlyList<string> Notices => _notices;
 

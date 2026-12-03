@@ -26,7 +26,13 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
-    <title>@ViewData["Title"] · Розклад коледжу</title>
+    <meta name="theme-color" content="#151b3d" />
+    <link rel="icon" href="~/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="~/icons/icon-192.png" sizes="192x192" type="image/png" />
+    <link rel="apple-touch-icon" href="~/icons/apple-touch-icon.png" />
+    @* Встановлення як застосунку на телефоні чи комп'ютері (PWA): назва, іконки, повноекранний режим *@
+    <link rel="manifest" href="~/manifest.webmanifest" />
+    <title>@ViewData["Title"] | Розклад коледжу</title>
     @* Тема й стан меню — до першого малювання, щоб сторінка не «блимала» світлою темою *@
     <script>
         (function () {
@@ -192,7 +198,16 @@
             <vc:bell />
 
             <div class="sidebar-user">
-                <span class="avatar" aria-hidden="true">@initials</span>
+                <span class="avatar" aria-hidden="true">
+                    @if (role is AppRole.Teacher or AppRole.Student)
+                    {
+                        <img class="avatar-photo" src="/photos/me" alt="" width="36" height="36" data-photo-preview="me" />
+                    }
+                    else
+                    {
+                        @initials
+                    }
+                </span>
                 <div class="who">
                     <strong>@displayName</strong>
                     @if (!string.Equals(displayName, role.ToDisplayName(), StringComparison.CurrentCultureIgnoreCase))
@@ -218,6 +233,9 @@
                     <kbd>Ctrl K</kbd>
                 </button>
                 <div class="topbar-actions">
+                    <button type="button" class="icon-btn tour-btn" data-tour title="Огляд можливостей">
+                        <icon name="sparkles" /><span class="sr-only">Огляд можливостей інтерфейсу</span>
+                    </button>
                     <button type="button" class="icon-btn" data-theme-toggle title="Змінити тему">
                         <icon name="moon" class="when-light" /><icon name="sun" class="when-dark" />
                         <span class="sr-only">Перемкнути світлу або темну тему</span>

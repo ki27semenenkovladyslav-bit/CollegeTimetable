@@ -59,6 +59,14 @@ public static class DbErrorTranslator
         ["ck_app_user_login"] = "Логін — 3–32 символи: латинські літери в нижньому регістрі, цифри, крапка, дефіс чи підкреслення; починається з літери.",
         ["ck_app_user_binding"] = "Для ролі «викладач» оберіть викладача, для ролі «студент» — групу; іншим ролям прив'язка не потрібна.",
         ["ck_occurrence_substitute"] = "Для статусу «заміна» оберіть викладача, який проведе заняття.",
+        ["ck_email_address"] = "Пошта — у форматі ім'я@домен (латиницею, напр. ivanenko.o@college.edu.ua).",
+        ["ck_phone_ua"] = "Телефон — український мобільний номер: +380 і 9 цифр (напр. +380 67 123 45 67).",
+        ["uq_teacher_email"] = "Ця службова пошта вже належить іншому викладачеві.",
+        ["uq_student_email"] = "Ця пошта вже належить іншому студентові.",
+        ["ck_teacher_photo_size"] = "Фото має бути до 512 КБ.",
+        ["ck_student_photo_size"] = "Фото має бути до 512 КБ.",
+        ["ck_teacher_photo_type"] = "Фото — лише JPEG, PNG або WebP (вміст файлу має відповідати формату).",
+        ["ck_student_photo_type"] = "Фото — лише JPEG, PNG або WebP (вміст файлу має відповідати формату).",
     };
 
     public static DbRuleException Translate(PostgresException e)

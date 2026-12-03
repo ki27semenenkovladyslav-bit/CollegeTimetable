@@ -2,8 +2,10 @@
 @{
     ViewData["Title"] = "Розклад";
     string ModeLabel(GridMode m) => m switch { GridMode.Teacher => "Викладач", GridMode.Classroom => "Аудиторія", _ => "Група" };
-    var todayDow = (int)DateTime.Today.DayOfWeek;
+    var todayDow = (int)Kyiv.Today.DayOfWeek;
     string Today(int d) => d == todayDow ? "today" : "";
+    // Вільна клітинка сітки → форма «Поставити заняття» з цим днем і парою (лише диспетчер, режим групи)
+    var canAdd = Model.CanEdit && Model.Mode == GridMode.Group && Model.EntityId is not null && Model.OpenWorkload.Count > 0;
 }
 <div class="page-head">
     <div>
@@ -67,7 +69,7 @@
                     <tr>
                         <td>@string.Join(", ", x.Reasons)</td>
                         <td>@x.GroupCode@(x.SubgroupNo is null ? "" : $" пг{x.SubgroupNo}")</td>
-                        <td>@x.Discipline · @x.LessonType</td>
+                        <td>@x.Discipline <span class="muted">@x.LessonType.ToLower()</span></td>
                         <td>@x.Teacher</td>
                         <td>@x.Classroom</td>
                         <td>@x.WeekKind</td>
@@ -95,16 +97,21 @@
             <td class="pair"><strong>@p.PairNo</strong><br />@p.StartsAt.ToString("HH:mm")–@p.EndsAt.ToString("HH:mm")</td>
             @foreach (var d in Model.Days)
             {
-                <td class="@Today(d)">
+                var empty = !Model.At(d, p.PairNo).Any();
+                <td class="@Today(d) @(canAdd && empty ? "can-add" : "")" data-day="@d" data-pair="@p.PairNo"
+                    title="@(canAdd && empty ? $"Поставити заняття: {TimetablePageModel.DayNames[d]}, {p.PairNo}-а пара" : null)">
                     @foreach (var s in Model.At(d, p.PairNo))
                     {
-                        <div class="lesson @s.LessonTypeCode @(Model.IsConflict(s.SlotId) ? "is-conflict" : "")" title="@s.Discipline · @s.LessonType">
+                        <div class="lesson @s.LessonTypeCode @(Model.IsConflict(s.SlotId) ? "is-conflict" : "")" tabindex="0"
+                             data-card data-discipline="@s.Discipline" data-type="@s.LessonType"
+                             data-when="@TimetablePageModel.DayNames[d], @s.PairNo-а пара, @s.StartsAt.ToString("HH:mm")–@s.EndsAt.ToString("HH:mm")@(s.WeekKind != "щотижня" ? $", {s.WeekKind}" : "")"
+                             data-group="@s.GroupCode@(s.SubgroupNo is null ? "" : $" пг{s.SubgroupNo}")" data-room="@s.Classroom"
+                             data-teacher="@s.Teacher" data-teacher-id="@s.TeacherId">
                             @if (s.WeekKind != "щотижня") { <span class="tag">@s.WeekKind</span> }
                             @if (s.SubgroupNo is not null) { <span class="tag">пг@(s.SubgroupNo)</span> }
                             <div class="title">@s.DisciplineShort</div>
                             <div class="meta">
-                                @(Model.Mode == GridMode.Teacher ? s.GroupCode : s.Teacher) ·
-                                @(Model.Mode == GridMode.Classroom ? s.GroupCode : s.Classroom)
+                                <span>@(Model.Mode == GridMode.Teacher ? s.GroupCode : s.Teacher)</span><span>@(Model.Mode == GridMode.Classroom ? s.GroupCode : s.Classroom)</span>
                             </div>
                             @if (Model.CanEdit)
                             {

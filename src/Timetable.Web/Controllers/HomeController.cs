@@ -22,7 +22,7 @@ public sealed class HomeController(IUnitOfWork uow, UiData ui) : AppController(u
             return RedirectToAction(action, controller);
         }
 
-        var now = DateTime.Now;
+        var now = Kyiv.Now;
         var today = DateOnly.FromDateTime(now);
         var semesterId = await ui.CurrentSemesterIdAsync() ?? 0;
         if (semesterId == 0)
@@ -46,6 +46,7 @@ public sealed class HomeController(IUnitOfWork uow, UiData ui) : AppController(u
             TodayEvents = events,
             TodayEventsTotal = Math.Max(counters?.TodayEvents ?? 0, events.Count),
             TopLoad = yearId is null ? [] : await ui.TopLoadAsync(yearId.Value, 5),
+            RoomHeat = await ui.RoomHeatAsync(semesterId),
             RecentChanges = role == AppRole.Admin
                 ? await Uow.History.PageAsync(new ChangeLogFilter(null, null, null, true), null, 5)
                 : []

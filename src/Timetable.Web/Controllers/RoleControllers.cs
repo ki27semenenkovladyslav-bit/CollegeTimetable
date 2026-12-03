@@ -14,7 +14,7 @@ public sealed class JournalController(IUnitOfWork uow) : AppController(uow)
 {
     public async Task<IActionResult> Index(DateOnly? date, GridMode mode = GridMode.Group, int? id = null)
     {
-        var today = DateOnly.FromDateTime(DateTime.Today);
+        var today = Kyiv.Today;
         var day = date ?? today;
         if (day.DayOfWeek == DayOfWeek.Sunday)
         {
@@ -91,7 +91,7 @@ public sealed class CabinetController(IUnitOfWork uow) : AppController(uow)
 {
     public async Task<IActionResult> Index(DateOnly? week)
     {
-        var today = DateOnly.FromDateTime(DateTime.Today);
+        var today = Kyiv.Today;
         var monday = WeekView.MondayOf(week ?? today);
 
         var semesters = await Uow.Calendar.GetSemestersAsync();
@@ -104,6 +104,7 @@ public sealed class CabinetController(IUnitOfWork uow) : AppController(uow)
         return View(new CabinetPageModel
         {
             Teacher = me,
+            Contacts = await Uow.People.MyTeacherContactsAsync(),
             Week = new WeekView
             {
                 Monday = monday,
@@ -125,7 +126,7 @@ public sealed class CabinetController(IUnitOfWork uow) : AppController(uow)
     /// <summary>Тиждень власних занять і замін у форматі iCalendar (.ics) — для імпорту в календар.</summary>
     public async Task<IActionResult> Ics(DateOnly? week)
     {
-        var monday = WeekView.MondayOf(week ?? DateOnly.FromDateTime(DateTime.Today));
+        var monday = WeekView.MondayOf(week ?? Kyiv.Today);
         var semesterId = await Uow.Calendar.GetSemesterIdForDateAsync(monday);
         var me = await Uow.Cabinet.MeAsync();
         var lessons = await Uow.Cabinet.WeekAsync(monday, monday.AddDays(5), semesterId ?? 0);
@@ -174,7 +175,7 @@ public sealed class StudentController(IUnitOfWork uow) : AppController(uow)
 {
     public async Task<IActionResult> Index(DateOnly? week)
     {
-        var today = DateOnly.FromDateTime(DateTime.Today);
+        var today = Kyiv.Today;
         var monday = WeekView.MondayOf(week ?? today);
         var semesters = await Uow.Calendar.GetSemestersAsync();
         var semesterId = await Uow.Calendar.GetSemesterIdForDateAsync(monday) ?? 0;
@@ -182,6 +183,8 @@ public sealed class StudentController(IUnitOfWork uow) : AppController(uow)
         return View(new StudentPageModel
         {
             Group = await Uow.Student.MyGroupAsync(monday),
+            Me = await Uow.People.MyStudentAsync(),
+            Classmates = await Uow.People.ClassmatesAsync(),
             Week = new WeekView
             {
                 Monday = monday,
@@ -199,7 +202,7 @@ public sealed class StudentController(IUnitOfWork uow) : AppController(uow)
     /// <summary>Тиждень занять групи у форматі iCalendar (.ics) — для імпорту в календар.</summary>
     public async Task<IActionResult> Ics(DateOnly? week)
     {
-        var monday = WeekView.MondayOf(week ?? DateOnly.FromDateTime(DateTime.Today));
+        var monday = WeekView.MondayOf(week ?? Kyiv.Today);
         var semesterId = await Uow.Calendar.GetSemesterIdForDateAsync(monday) ?? 0;
         var group = await Uow.Student.MyGroupAsync(monday);
         var lessons = await Uow.Student.WeekAsync(monday, monday.AddDays(5), semesterId);

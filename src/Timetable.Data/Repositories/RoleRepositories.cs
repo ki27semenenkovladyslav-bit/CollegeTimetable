@@ -252,7 +252,7 @@ public sealed class StudentRepository(UnitOfWork uow) : RepositoryBase(uow)
 
     public Task<IReadOnlyList<GroupDisciplineRow>> DisciplinesAsync(int semesterId, CancellationToken ct = default) =>
         QueryAsync<GroupDisciplineRow>("""
-            SELECT discipline, lesson_type_id, lesson_type_code, lesson_type, subgroup_no, teacher, teacher_full_name
+            SELECT discipline, lesson_type_id, lesson_type_code, lesson_type, subgroup_no, teacher_id, teacher, teacher_full_name
             FROM v_group_discipline
             WHERE group_id = (SELECT fn_app_group_id()) AND semester_id = @semesterId
             ORDER BY discipline, lesson_type_id, subgroup_no NULLS FIRST

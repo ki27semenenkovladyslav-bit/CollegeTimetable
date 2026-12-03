@@ -125,6 +125,35 @@
         <a class="btn btn-sm dash-more" asp-controller="Journal" asp-action="Index" data-command="Журнал занять на сьогодні"><icon name="journal" />Журнал на сьогодні</a>
     </section>
 
+    @if (s is not null && Model.RoomHeat.Count > 0)
+    {
+        var rooms = Math.Max(1, s.Classrooms);
+        string[] dayShort = ["", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
+        <section class="dash-card dash-heat" aria-labelledby="heat-title">
+            <header class="dash-card-head">
+                <h2 id="heat-title">Завантаженість аудиторій</h2>
+                <span class="muted">частка з @s.Classrooms аудиторій, зайнятих за розкладом семестру</span>
+            </header>
+            <div class="heatmap" style="--days:@Model.HeatDays.Count()" data-parallax-soft>
+                <span class="hm-corner"></span>
+                @foreach (var d in Model.HeatDays) { <span class="hm-day">@dayShort[d]</span> }
+                @for (var i = 0; i < Model.TodayPairs.Count; i++)
+                {
+                    var p = Model.TodayPairs[i];
+                    <span class="hm-pair"><strong>@p.PairNo</strong>@p.StartsAt.ToString("HH:mm")</span>
+                    @foreach (var d in Model.HeatDays)
+                    {
+                        var busy = Model.HeatAt(d, p.PairNo);
+                        var share = (double)busy / rooms;
+                        <span class="hm-cell @(share >= 0.85 ? "is-hot" : share >= 0.4 ? "is-strong" : "")" style="--v:@share.ToString("0.###", inv); --i:@(i * 6 + d)"
+                              title="@dayShort[d], @p.PairNo-а пара (@p.StartsAt.ToString("HH:mm")): зайнято @busy з @s.Classrooms аудиторій">@(busy == 0 ? "" : (share * 100).ToString("0") + "%")</span>
+                    }
+                }
+            </div>
+            <div class="hm-legend"><span>вільно</span><i></i><span>усі зайняті</span></div>
+        </section>
+    }
+
     @if (progress is not null)
     {
         <section class="dash-card dash-semester" aria-labelledby="semester-title">
@@ -168,7 +197,10 @@
                     var css = t.LoadStatus == "понад граничне" ? "limit" : t.LoadStatus == "перевищення норми" ? "over" : "";
                     var scale = Math.Max(1, t.HardLimitHours);
                     <li>
-                        <div class="load-who"><strong>@t.ShortName</strong><span class="muted">@t.Commission</span></div>
+                        <a class="load-who person-link" href="/people/teacher/@t.TeacherId">
+                            <img class="avatar-img avatar-sm" src="/photos/teacher/@t.TeacherId" alt="" width="32" height="32" loading="lazy" />
+                            <span><strong>@t.ShortName</strong><span class="muted">@t.Commission</span></span>
+                        </a>
                         <div class="meter @css" title="@t.AssignedHours з @t.NormHours год (межа @t.HardLimitHours)">
                             <span style="width:@P(Math.Min(100, 100.0 * t.AssignedHours / scale))%"></span>
                             <i class="norm" style="left:@P(100.0 * t.NormHours / scale)%"></i>
@@ -197,7 +229,7 @@
                     @foreach (var r in Model.RecentChanges)
                     {
                         <li>
-                            <span class="change-time">@r.ChangedAt.ToLocalTime().ToString(r.ChangedAt.ToLocalTime().Date == Model.Today.ToDateTime(TimeOnly.MinValue) ? "HH:mm" : "dd.MM HH:mm")</span>
+                            <span class="change-time">@r.ChangedAt.ToKyiv().ToString(DateOnly.FromDateTime(r.ChangedAt.ToKyiv()) == Model.Today ? "HH:mm" : "dd.MM HH:mm")</span>
                             <div>
                                 <p><span class="mono">@r.AppUser</span> @r.OperationName.ToLower(CultureInfo.CurrentCulture): @r.TableTitle.ToLower(CultureInfo.CurrentCulture)</p>
                                 <p class="muted small">@(r.Subject ?? $"#{r.RowId}")</p>

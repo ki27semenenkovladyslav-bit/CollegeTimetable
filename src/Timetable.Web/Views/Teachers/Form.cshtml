@@ -44,9 +44,56 @@
         </div>
         <div><label asp-for="HiredOn"></label><input asp-for="HiredOn" type="date" /><span asp-validation-for="HiredOn" class="field-error"></span></div>
         <div><label asp-for="DismissedOn"></label><input asp-for="DismissedOn" type="date" /></div>
+        <div>
+            <label asp-for="Email"></label>
+            <input asp-for="Email" type="email" autocomplete="off" placeholder="ivanenko.o@college.edu.ua" />
+            <span asp-validation-for="Email" class="field-error"></span>
+        </div>
+        <div>
+            <label asp-for="Phone"></label>
+            <input asp-for="Phone" type="tel" placeholder="+380 67 123 45 67" />
+            <span class="hint">Бачать лише навчальна частина й колеги-викладачі</span>
+        </div>
+        <div class="full">
+            <label asp-for="OfficeId"></label>
+            <select asp-for="OfficeId" data-search>
+                <option value="">— не вказано —</option>
+                @foreach (var r in Model.Rooms) { <option value="@r.Id">@r.Name</option> }
+            </select>
+        </div>
     </div>
     <div class="form-actions">
         <button type="submit" class="btn btn-primary">Зберегти</button>
         <a class="btn" asp-action="Index">Скасувати</a>
     </div>
 </form>
+
+@if (!isNew)
+{
+    <section class="form photo-card" aria-label="Фото викладача">
+        <img class="avatar-img avatar-lg" src="/photos/teacher/@Model.Id" alt="Фото викладача" width="88" height="88" data-photo-preview />
+        <div>
+            <h2>Фото</h2>
+            <p class="hint">JPEG, PNG або WebP. Браузер обріже фото до квадрата й стисне до 480 px; тип файлу ще раз перевіряє БД.
+                Без фото показується аватар з ініціалів.</p>
+            <div class="photo-actions">
+                <form method="post" action="/people/teacher/@Model.Id/photo" enctype="multipart/form-data" class="inline">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="returnUrl" value="@Context.Request.Path" />
+                    <label class="btn btn-sm"><icon name="camera" />Завантажити фото
+                        <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" data-photo hidden />
+                    </label>
+                </form>
+                @if (Model.HasPhoto)
+                {
+                    <form method="post" action="/people/teacher/@Model.Id/photo/delete" class="inline" data-confirm="Видалити фото викладача?">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="returnUrl" value="@Context.Request.Path" />
+                        <button type="submit" class="btn btn-sm btn-danger">Видалити фото</button>
+                    </form>
+                }
+                <a class="btn btn-sm" href="/people/teacher/@Model.Id"><icon name="user" />Профіль</a>
+            </div>
+        </div>
+    </section>
+}

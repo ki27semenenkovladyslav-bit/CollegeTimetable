@@ -61,8 +61,14 @@
         });
     }
 
-    document.querySelectorAll("details[data-candidates-url]").forEach(function (details) {
-        details.addEventListener("toggle", function () {
+    // Делегування (подія toggle не спливає — слухаємо на фазі перехоплення): працює й для рядків,
+    // які ui.js підміняє без перезавантаження сторінки
+    document.addEventListener("toggle", function (e) {
+        var details = e.target;
+        if (!(details instanceof HTMLDetailsElement) || !details.hasAttribute("data-candidates-url")) {
+            return;
+        }
+        {
             if (!details.open || details.getAttribute("data-loaded")) {
                 return;
             }
@@ -89,8 +95,8 @@
                     });
                     select.insertAdjacentElement("afterend", all);
                 });
-        });
-    });
+        }
+    }, true);
 
     // Форма користувача: викладач — лише для ролі «викладач», група — лише для «студент»
     var roleForm = document.querySelector("[data-role-form]");
@@ -125,5 +131,100 @@
             input.value = value;
             input.select();
         });
+    });
+    // Фото особи: браузер обрізає зображення до квадрата 480 px і стискає в JPEG перед завантаженням
+    // (у БД — до 512 КБ), одразу показує новий вигляд і надсилає форму. Без JavaScript файл
+    // надсилається як є — розмір і тип перевіряють сервер і CHECK у БД.
+    document.querySelectorAll("input[type=file][data-photo]").forEach(function (input) {
+        input.addEventListener("change", function () {
+            var file = input.files && input.files[0];
+            var form = input.form;
+            if (!file || !form) {
+                return;
+            }
+            var holder = form.closest(".profile-photo, .photo-card, tr, .profile-hero") || form.parentElement;
+            var preview = holder && holder.querySelector("[data-photo-preview]");
+            var source = URL.createObjectURL(file);
+            var image = new Image();
+            image.onload = function () {
+                var size = 480;
+                var side = Math.min(image.naturalWidth, image.naturalHeight);
+                var canvas = document.createElement("canvas");
+                canvas.width = canvas.height = size;
+                canvas.getContext("2d").drawImage(image, (image.naturalWidth - side) / 2, (image.naturalHeight - side) / 2,
+                                                  side, side, 0, 0, size, size);
+                URL.revokeObjectURL(source);
+                canvas.toBlob(function (blob) {
+                    if (blob && window.DataTransfer) {
+                        var transfer = new DataTransfer();
+                        transfer.items.add(new File([blob], "photo.jpg", { type: "image/jpeg" }));
+                        input.files = transfer.files;
+                        if (preview) {
+                            preview.src = URL.createObjectURL(blob);
+                        }
+                    }
+                    if (holder) {
+                        holder.classList.add("is-uploading");
+                    }
+                    form.submit();
+                }, "image/jpeg", 0.86);
+            };
+            image.onerror = function () {
+                URL.revokeObjectURL(source);
+                form.submit();
+            };
+            image.src = source;
+        });
+    });
+    // Вільна клітинка сітки розкладу → форма «Поставити заняття» з цим днем і парою
+    var addForm = document.getElementById("slot-form");
+    if (addForm) {
+        document.querySelectorAll("td.can-add").forEach(function (td) {
+            td.tabIndex = 0;
+            var pick = function () {
+                ["day", "pair"].forEach(function (name) {
+                    var select = addForm.elements[name];
+                    var value = td.getAttribute("data-" + name);
+                    if (select && select.value !== value) {
+                        select.value = value;
+                        select.dispatchEvent(new Event("change", { bubbles: true }));
+                    }
+                });
+                addForm.scrollIntoView({ behavior: "smooth", block: "center" });
+                addForm.classList.remove("is-picked");
+                void addForm.offsetWidth;
+                addForm.classList.add("is-picked");
+                var first = addForm.querySelector(".combo-button, select[name=workloadId]");
+                if (first) {
+                    window.setTimeout(function () { first.focus({ preventScroll: true }); }, 450);
+                }
+            };
+            td.addEventListener("click", function (e) {
+                if (!e.target.closest(".lesson")) {
+                    pick();
+                }
+            });
+            td.addEventListener("keydown", function (e) {
+                if ((e.key === "Enter" || e.key === " ") && e.target === td) {
+                    e.preventDefault();
+                    pick();
+                }
+            });
+        });
+    }
+
+    // Друк тижня кнопкою в навігації: лише ця сітка (без журналу, профілю тощо)
+    document.querySelectorAll("[data-print-scope] [data-print]").forEach(function (button) {
+        button.addEventListener("click", function () {
+            var scope = button.closest("[data-print-scope]");
+            document.documentElement.classList.add("print-scope");
+            scope.classList.add("is-print-target");
+            var done = function () {
+                document.documentElement.classList.remove("print-scope");
+                scope.classList.remove("is-print-target");
+                window.removeEventListener("afterprint", done);
+            };
+            window.addEventListener("afterprint", done);
+        }, true);
     });
 })();

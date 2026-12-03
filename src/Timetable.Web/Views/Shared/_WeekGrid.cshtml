@@ -1,5 +1,8 @@
 @model WeekView
-@* Тиждень занять журналу (Пн–Сб): фактичний розклад зі скасуваннями й замінами *@
+@* Тиждень занять журналу (Пн–Сб): фактичний розклад зі скасуваннями й замінами.
+   data-print-scope: кнопка «Друк» друкує лише цей блок (аркуш A4 альбомний, заголовок — нижче) *@
+<section class="week-block" data-print-scope>
+<p class="print-head">Розклад занять, @Model.Label@(Model.Week is { } pw ? $", {pw.WeekNo}-й тиждень ({pw.ParityName})" : "")</p>
 <div class="week-nav">
     <a class="btn btn-sm" asp-action="@Model.Action" asp-route-week="@WeekView.Iso(Model.Monday.AddDays(-7))"
        data-nav-prev data-command="Попередній тиждень" title="Попередній тиждень (клавіша ←)"><icon name="chevron-left" />Попередній</a>
@@ -55,12 +58,17 @@ else
                         @foreach (var l in Model.At(d, p.PairNo))
                         {
                             var asSubstitute = Model.MeTeacherId is not null && l.SubstituteTeacherId == Model.MeTeacherId;
-                            <div class="lesson @l.LessonTypeCode is-@l.Status" title="@l.Discipline · @l.LessonType">
+                            <div class="lesson @l.LessonTypeCode is-@l.Status" tabindex="0" data-lesson-id="@l.Id"
+                                 data-card data-discipline="@l.Discipline" data-type="@l.LessonType"
+                                 data-when="@WeekView.DayNames[(int)d.DayOfWeek], @d.ToString("dd.MM"), @l.PairNo-а пара, @l.StartsAt.ToString("HH:mm")–@l.EndsAt.ToString("HH:mm")"
+                                 data-group="@l.GroupLabel" data-room="@l.Classroom" data-teacher="@l.Teacher" data-teacher-id="@l.TeacherId"
+                                 data-substitute="@l.Substitute" data-substitute-id="@l.SubstituteTeacherId" data-status="@l.StatusName" data-status-code="@l.Status"
+                                 data-reason="@l.CancelReason">
                                 @if (l.SubgroupNo is not null) { <span class="tag">пг@(l.SubgroupNo)</span> }
                                 <span class="tag">@l.LessonType</span>
                                 <div class="title">@l.DisciplineShort</div>
                                 <div class="meta">
-                                    @(Model.TeacherPerspective ? l.GroupCode : (l.Substitute ?? l.Teacher)) · @l.Classroom
+                                    <span>@(Model.TeacherPerspective ? l.GroupCode : (l.Substitute ?? l.Teacher))</span><span>@l.Classroom</span>
                                 </div>
                                 @switch (l.Status)
                                 {
@@ -93,3 +101,4 @@ else
         <span><i class="legend-cancelled"></i>скасовано</span>
     </div>
 }
+</section>

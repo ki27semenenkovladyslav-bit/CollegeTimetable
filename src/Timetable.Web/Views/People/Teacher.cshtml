@@ -1,0 +1,79 @@
+@model TeacherProfilePage
+@{
+    var p = Model.Profile;
+    ViewData["Title"] = p.ShortName;
+    var returnUrl = Context.Request.Path.ToString();
+}
+<section class="profile-hero">
+    <div class="profile-photo">
+        <img class="avatar-img avatar-xl" src="/photos/teacher/@p.Id" alt="Фото: @p.FullName" width="128" height="128" data-photo-preview />
+        @if (Model.CanEdit)
+        {
+            <form method="post" action="/people/teacher/@p.Id/photo" enctype="multipart/form-data" class="photo-form">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="returnUrl" value="@returnUrl" />
+                <label class="photo-pick" title="Завантажити фото">
+                    <icon name="camera" /><span class="sr-only">Завантажити фото</span>
+                    <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" data-photo hidden />
+                </label>
+            </form>
+        }
+    </div>
+    <div class="profile-body">
+        <p class="profile-kicker">Викладач, циклова комісія «@p.Commission»</p>
+        <h1>@p.FullName</h1>
+        <div class="profile-chips">
+            @if (p.Position is not null) { <span class="badge badge-accent">@p.Position</span> }
+            @if (p.CategoryName is not null) { <span class="badge">@p.CategoryName</span> }
+            @if (p.Rate is { } rate) { <span class="badge">ставка @rate.ToString("0.##")</span> }
+            @if (p.IsActive == false) { <span class="badge badge-danger">звільнений</span> }
+        </div>
+        <ul class="contact-list">
+            @if (p.Email is not null) { <li><icon name="mail" /><a href="mailto:@p.Email">@p.Email</a></li> }
+            @if (p.Phone is not null) { <li><icon name="phone" /><a href="tel:@p.Phone">@PhoneFormat.Display(p.Phone)</a></li> }
+            @if (p.Office is not null) { <li><icon name="door" /><span>кабінет @p.Office</span></li> }
+            @if (p.HiredOn is { } hired) { <li><icon name="calendar" /><span>працює з @hired.ToString("dd.MM.yyyy")</span></li> }
+        </ul>
+        @if (p.Email is null && p.Phone is null && p.Office is null)
+        {
+            <p class="hint">Контакти викладачів бачать користувачі з обліковим записом студента, викладача чи навчальної частини.</p>
+        }
+        <div class="profile-actions">
+            @if (Model.CanSeeTimetable)
+            {
+                <a class="btn btn-sm" asp-controller="Timetable" asp-action="Index" asp-route-mode="Teacher" asp-route-id="@p.Id"><icon name="calendar" />Розклад викладача</a>
+            }
+            @if (Model.CanEdit)
+            {
+                <a class="btn btn-sm" asp-controller="Teachers" asp-action="Edit" asp-route-id="@p.Id"><icon name="edit" />Редагувати</a>
+                @if (p.HasPhoto)
+                {
+                    <form method="post" action="/people/teacher/@p.Id/photo/delete" class="inline" data-confirm="Видалити фото викладача?">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="returnUrl" value="@returnUrl" />
+                        <button type="submit" class="btn btn-sm btn-danger">Видалити фото</button>
+                    </form>
+                }
+            }
+        </div>
+    </div>
+</section>
+
+<h2>Що веде цього семестру</h2>
+@if (Model.Courses.Count == 0)
+{
+    <p class="empty">Цього семестру занять у розкладі немає.</p>
+}
+else
+{
+    <div class="course-grid" data-stagger>
+        @foreach (var c in Model.Courses)
+        {
+            <div class="course">
+                <strong>@c.Discipline</strong>
+                <span class="muted">@c.LessonType, @c.Slots @(c.Slots == 1 ? "пара" : c.Slots < 5 ? "пари" : "пар") на тиждень за розкладом</span>
+                <span class="course-groups">@c.Groups</span>
+            </div>
+        }
+    </div>
+}

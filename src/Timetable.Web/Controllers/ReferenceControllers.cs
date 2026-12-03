@@ -30,7 +30,7 @@ public sealed class TeachersController(IUnitOfWork uow) : AppController(uow)
 
     [HttpGet]
     public async Task<IActionResult> Create() =>
-        View("Form", await FillAsync(new TeacherForm { HiredOn = DateOnly.FromDateTime(DateTime.Today) }));
+        View("Form", await FillAsync(new TeacherForm { HiredOn = Kyiv.Today }));
 
     [HttpPost]
     [ValidateAntiForgeryToken]
@@ -74,6 +74,7 @@ public sealed class TeachersController(IUnitOfWork uow) : AppController(uow)
     {
         form.Commissions = await Uow.Lookups.CommissionsAsync();
         form.Positions = await Uow.Lookups.PositionsAsync();
+        form.Rooms = await Uow.Lookups.RoomsAsync();
         return form;
     }
 }

@@ -68,7 +68,7 @@ public sealed class UiData(IUnitOfWork uow, IMemoryCache cache, UiCache stamp)
             return load();
         });
 
-    public static DateOnly Today => DateOnly.FromDateTime(DateTime.Today);
+    public static DateOnly Today => Kyiv.Today;
 
     public Task<int?> CurrentSemesterIdAsync() =>
         Cached($"ui:semester:{Today:yyyyMMdd}", TimeSpan.FromMinutes(30), () => uow.Calendar.GetCurrentSemesterIdAsync());
@@ -88,6 +88,11 @@ public sealed class UiData(IUnitOfWork uow, IMemoryCache cache, UiCache stamp)
 
     public Task<StudyWeekInfo?> WeekAsync() =>
         Cached($"ui:week:{Today:yyyyMMdd}", TimeSpan.FromMinutes(30), () => uow.Calendar.GetWeekAsync(Today));
+
+    /// <summary>Теплова карта зайнятості аудиторій (кеш 5 хв або до зміни даних).</summary>
+    public async Task<IReadOnlyList<RoomHeatCell>> RoomHeatAsync(int semesterId) =>
+        await Cached<IReadOnlyList<RoomHeatCell>>($"ui:roomheat:{semesterId}", TimeSpan.FromMinutes(5),
+            async () => await uow.Dashboard.RoomHeatAsync(semesterId)) ?? [];
 
     /// <summary>Найбільше навантажені викладачі року (v_teacher_load, ~65 мс — кеш 5 хв або до зміни даних).</summary>
     public async Task<IReadOnlyList<TeacherLoadRow>> TopLoadAsync(int academicYearId, int count) =>

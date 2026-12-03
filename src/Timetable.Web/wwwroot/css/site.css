@@ -564,7 +564,7 @@ tfoot td { font-weight: 600; border-top: 1px solid var(--line-strong); border-bo
 .lesson.LAB { background: var(--lab-soft); box-shadow: inset 3px 0 0 var(--warn); }
 .lesson.is-conflict { background: var(--danger-soft); box-shadow: inset 3px 0 0 var(--danger), inset 0 0 0 1px color-mix(in srgb, var(--danger) 40%, transparent); }
 .lesson .title { font-weight: 600; }
-.lesson .meta { color: var(--text-2); }
+.lesson .meta { display: flex; flex-wrap: wrap; gap: 0 8px; color: var(--text-2); }
 .lesson form { margin: 3px 0 0; display: none; }
 .lesson:hover form, .lesson:focus-within form { display: block; }
 .lesson .state { font-size: 0.72rem; color: var(--muted); margin-top: 3px; }
@@ -1005,6 +1005,259 @@ html.theme-anim::view-transition-new(root) { z-index: 2; }
 
 /* ------------------------------------------------------------------ адаптивність */
 .sidebar-backdrop { display: none; }
+/* ------------------------------------------------------------------ картка заняття й оновлення без перезавантаження (ui.js) */
+.lesson[data-card] { cursor: pointer; }
+.lesson.is-carded { box-shadow: inset 0 0 0 2px var(--accent) !important; }
+.lesson-card {
+    position: fixed; z-index: 80; width: min(340px, calc(100vw - 24px)); padding: 14px 16px 12px; border-radius: var(--r-md);
+    background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-pop);
+    animation: card-in 0.38s cubic-bezier(0.2, 0.9, 0.3, 1.15);
+}
+.lesson-card::before { content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px; border-radius: 0 3px 3px 0; background: var(--muted); }
+.lesson-card.LEC::before { background: var(--accent); }
+.lesson-card.PRAC::before { background: var(--ok); }
+.lesson-card.LAB::before { background: var(--warn); }
+.lesson-card.is-leaving { animation: card-out 0.2s var(--ease) forwards; }
+@keyframes card-in { from { opacity: 0; transform: perspective(700px) rotateX(-24deg) translateY(-6px) scale(0.96); } }
+@keyframes card-out { to { opacity: 0; transform: scale(0.97); } }
+.lc-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.lc-head .tag { background: var(--sunken); }
+.lc-close { margin-left: auto; width: 30px; height: 30px; }
+.lesson-card h3 { margin: 0 0 10px; font-size: 1.08rem; line-height: 1.3; }
+.lc-row { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px; align-items: center; padding: 6px 0; border-top: 1px dashed var(--line); font-size: 0.9rem; }
+.lc-label { color: var(--muted); font-size: 0.78rem; }
+.lc-reason span:last-child { color: var(--danger); }
+@media (max-width: 760px) {
+    .lesson-card {
+        left: 8px !important; right: 8px; top: auto !important; bottom: max(8px, env(safe-area-inset-bottom)); width: auto;
+        transform-origin: 50% 100% !important; animation-name: sheet-in;
+    }
+    @keyframes sheet-in { from { opacity: 0; transform: translateY(40px); } }
+}
+tr.is-busy, .lesson.is-busy { opacity: 0.55; pointer-events: none; transition: opacity 0.2s; }
+tr.is-updated td { animation: row-flash 1.4s var(--ease); }
+tr.is-updated .badge, .lesson.is-updated .state { display: inline-block; animation: badge-flip 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.3); }
+.lesson.is-updated { animation: lesson-in 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.12); }
+@keyframes row-flash { 0% { background: color-mix(in srgb, var(--accent) 22%, transparent); } }
+@keyframes badge-flip { from { opacity: 0; transform: perspective(300px) rotateX(-90deg); } }
+
+/* ------------------------------------------------------------------ перемикач, полум'яний графік, теплова карта, тур */
+.label-like { display: block; font-size: 0.8rem; font-weight: 500; color: var(--text-2); margin-bottom: 6px; }
+.segmented { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--sunken); border: 1px solid var(--line); }
+.segmented label {
+    display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 6px 12px; border-radius: 8px; cursor: pointer;
+    color: var(--text-2); font-size: var(--fs-sm); font-weight: 500; transition: background 0.2s, color 0.2s, box-shadow 0.2s;
+}
+.segmented input { position: absolute; opacity: 0; pointer-events: none; }
+.segmented label:has(input:checked) { background: var(--surface); color: var(--text); box-shadow: 0 1px 4px rgba(14, 18, 50, 0.15); }
+.segmented label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+.segmented .icon { width: 16px; height: 16px; }
+
+.flame { margin-top: 10px; padding: 10px; border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--line); overflow-x: auto; }
+.fl-node { min-width: 0; }
+.flame > .fl-node { width: 100%; min-width: 360px; }
+.fl-children { display: flex; gap: 2px; margin-top: 2px; }
+.fl-bar {
+    display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 7px; border-radius: 5px; overflow: hidden; cursor: default;
+    background: color-mix(in srgb, var(--danger) calc(var(--heat, 0) * 100%), color-mix(in srgb, var(--accent) 70%, var(--surface)));
+    color: #fff; font-size: 0.74rem; white-space: nowrap; transform-origin: 0 50%;
+    animation: fl-grow 0.7s cubic-bezier(0.2, 0.85, 0.25, 1) backwards; animation-delay: calc(var(--depth, 0) * 90ms);
+    transition: filter 0.15s, transform 0.15s;
+}
+.fl-bar:hover { filter: brightness(1.18); transform: translateY(-1px); }
+.fl-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.fl-ms { margin-left: auto; opacity: 0.85; font-variant-numeric: tabular-nums; }
+@keyframes fl-grow { from { transform: scaleX(0); opacity: 0; } }
+
+.dash-heat { grid-column: span 12; }
+.heatmap {
+    display: grid; grid-template-columns: 70px repeat(var(--days, 5), minmax(0, 1fr)); gap: 5px; perspective: 900px;
+    transform: rotateX(calc(var(--py, 0) * -6deg)) rotateY(calc(var(--px, 0) * 8deg)); transition: transform 0.6s var(--ease);
+}
+.hm-day { text-align: center; font: 600 var(--fs-sm) var(--font-display); color: var(--text-2); padding-bottom: 2px; }
+.hm-pair { display: flex; flex-direction: column; justify-content: center; font: 400 var(--fs-xs)/1.2 var(--font-display); color: var(--muted); }
+.hm-pair strong { font-size: 1.05rem; color: var(--text); }
+.hm-cell {
+    display: grid; place-items: center; min-height: 40px; border-radius: 7px; font: 600 0.8rem var(--font-display); font-variant-numeric: tabular-nums;
+    background: color-mix(in srgb, var(--accent) calc(var(--v, 0) * 100%), var(--sunken));
+    color: var(--text-2);
+    animation: hm-in 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards; animation-delay: calc(var(--i, 0) * 14ms + 0.2s);
+    transition: transform 0.2s var(--ease), box-shadow 0.2s;
+}
+.hm-cell.is-strong { color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35); }
+.hm-cell.is-hot { background: color-mix(in srgb, var(--danger) 70%, var(--accent)); color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); }
+.hm-cell:hover { transform: translateZ(18px) scale(1.08); box-shadow: 0 10px 22px -10px rgba(14, 18, 50, 0.6); position: relative; z-index: 1; }
+@keyframes hm-in { from { opacity: 0; transform: perspective(400px) rotateX(-70deg); } }
+.hm-legend { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 0.78rem; color: var(--muted); }
+.hm-legend i { flex: 0 1 220px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--sunken), var(--accent), color-mix(in srgb, var(--danger) 70%, var(--accent))); }
+
+.tour { position: fixed; inset: 0; z-index: 95; animation: fade-in 0.25s ease; }
+.tour.is-leaving { animation: fade-out 0.25s ease forwards; }
+@keyframes fade-out { to { opacity: 0; } }
+.tour-spot {
+    position: fixed; border-radius: 14px; box-shadow: 0 0 0 9999px rgba(6, 9, 26, 0.62), 0 0 0 2px var(--side-accent), 0 0 34px 4px rgba(147, 162, 255, 0.55);
+    transition: left 0.45s var(--ease), top 0.45s var(--ease), width 0.45s var(--ease), height 0.45s var(--ease); pointer-events: none;
+}
+.tour-tip {
+    position: fixed; width: min(360px, calc(100vw - 24px)); padding: 16px 18px 14px; border-radius: var(--r-md);
+    background: var(--surface); color: var(--text); border: 1px solid var(--line); box-shadow: var(--shadow-pop);
+    opacity: 0; transform: perspective(700px) rotateX(-18deg) translateY(8px); transition: opacity 0.3s, transform 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+.tour-tip.is-in { opacity: 1; transform: none; }
+.tour-count { font-size: var(--fs-xs); color: var(--accent); font-weight: 600; }
+.tour-tip h3 { margin: 4px 0 6px; font-size: 1.1rem; }
+.tour-tip p { margin: 0 0 14px; color: var(--text-2); font-size: 0.92rem; }
+.tour-bar { display: flex; align-items: center; gap: 8px; }
+.tour-bar .btn-link { margin-right: auto; color: var(--muted); }
+.tour-btn .icon { color: var(--accent); }
+.tour-btn:hover .icon { animation: spin-glint 0.8s var(--ease); }
+@keyframes spin-glint { 50% { transform: rotate(18deg) scale(1.25); } }
+@media (max-width: 760px) {
+    .heatmap { grid-template-columns: 46px repeat(var(--days, 5), minmax(0, 1fr)); gap: 3px; }
+    .hm-cell { min-height: 34px; font-size: 0.68rem; }
+}
+
+/* ------------------------------------------------------------------ дрібниці: факти, вільні клітинки, порожні стани */
+.facts-inline { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 8px; padding: 0; list-style: none; color: var(--muted); font-size: 0.86rem; }
+.h-note { font: 400 0.86rem var(--font-text); margin-left: 6px; }
+.grid td.can-add { cursor: copy; }
+.grid td.can-add::before {
+    content: "+"; position: absolute; inset: 6px; display: grid; place-items: center; border-radius: 8px;
+    border: 1.5px dashed color-mix(in srgb, var(--accent) 50%, transparent); color: var(--accent);
+    font: 600 1.4rem var(--font-display); opacity: 0; transform: scale(0.9); transition: opacity 0.18s, transform 0.18s var(--ease);
+}
+.grid td.can-add:hover::before, .grid td.can-add:focus-visible::before { opacity: 1; transform: none; }
+.grid td.can-add:focus-visible { outline: none; }
+#slot-form.is-picked { animation: picked 1.4s var(--ease); border-radius: var(--r-md); }
+@keyframes picked { 0%, 40% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); } 100% { box-shadow: 0 0 0 0 transparent; } }
+
+/* порожній стан: невелика ілюстрація «порожня дошка» (колір — з теми) */
+.empty::before {
+    content: ""; display: block; width: 84px; height: 56px; margin: 0 auto 12px; background: var(--line-strong);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 84 56'%3E%3Crect x='1.5' y='1.5' width='81' height='53' rx='7' fill='none' stroke='%23000' stroke-width='3'/%3E%3Cpath d='M1.5 14h81M22 14v40.5' stroke='%23000' stroke-width='3'/%3E%3Crect x='30' y='22' width='16' height='10' rx='3'/%3E%3Crect x='54' y='22' width='20' height='10' rx='3' fill-opacity='.35'/%3E%3Crect x='30' y='38' width='20' height='10' rx='3' fill-opacity='.35'/%3E%3Ccircle cx='11.5' cy='27' r='3'/%3E%3Ccircle cx='11.5' cy='41' r='3'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 84 56'%3E%3Crect x='1.5' y='1.5' width='81' height='53' rx='7' fill='none' stroke='%23000' stroke-width='3'/%3E%3Cpath d='M1.5 14h81M22 14v40.5' stroke='%23000' stroke-width='3'/%3E%3Crect x='30' y='22' width='16' height='10' rx='3'/%3E%3Crect x='54' y='22' width='20' height='10' rx='3' fill-opacity='.35'/%3E%3Crect x='30' y='38' width='20' height='10' rx='3' fill-opacity='.35'/%3E%3Ccircle cx='11.5' cy='27' r='3'/%3E%3Ccircle cx='11.5' cy='41' r='3'/%3E%3C/svg%3E") center / contain no-repeat;
+    animation: empty-float 4s ease-in-out infinite;
+}
+@keyframes empty-float { 50% { transform: translateY(-4px); } }
+.print-head { display: none; }
+
+/* ------------------------------------------------------------------ списки з пошуком (ui.js) */
+.combo { position: relative; display: inline-block; min-width: 200px; max-width: 100%; vertical-align: middle; }
+.combo-native { position: absolute !important; inset: 0; width: 100% !important; height: 100% !important; opacity: 0; pointer-events: none; }
+.combo-button {
+    display: flex; align-items: center; gap: 8px; width: 100%; min-height: 38px; padding: 8px 10px 8px 11px; border-radius: var(--r);
+    border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); font: inherit; font-size: 0.94rem;
+    text-align: left; cursor: pointer; transition: border-color 0.15s, box-shadow 0.15s;
+}
+.combo-button:hover { border-color: var(--muted); }
+.combo-button:focus-visible, .combo.is-open .combo-button {
+    outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+.combo-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.combo-button .icon { width: 16px; height: 16px; color: var(--muted); transition: transform 0.25s var(--ease); }
+.combo.is-open .combo-button .icon { transform: rotate(180deg); }
+.combo-panel {
+    position: absolute; left: 0; top: calc(100% + 6px); z-index: 50; width: max(100%, 280px); max-width: min(420px, 92vw);
+    padding: 8px; border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--line);
+    box-shadow: var(--shadow-pop); transform-origin: 50% 0; animation: combo-in 0.22s var(--ease);
+}
+@keyframes combo-in { from { opacity: 0; transform: translateY(-6px) scale(0.98); } }
+.combo-search { width: 100%; margin-bottom: 6px; }
+.combo-list { list-style: none; margin: 0; padding: 0; max-height: 280px; overflow-y: auto; }
+.combo-option { padding: 7px 10px; border-radius: 7px; cursor: pointer; }
+.combo-option[aria-selected="true"] { font-weight: 600; color: var(--accent); }
+.combo-option.is-active { background: var(--accent-soft); }
+.combo-empty { padding: 10px; color: var(--muted); text-align: center; }
+.toolbar .combo, .form-grid .combo, .assign-form .combo { width: 100%; }
+.assign-form .combo { max-width: 380px; }
+@media (max-width: 760px) {
+    .combo-button { font-size: 16px; }
+    .combo-panel { width: 100%; max-width: none; }
+    .assign-form .combo { max-width: none; }
+}
+
+/* ------------------------------------------------------------------ особи: аватари, профілі, контингент */
+.avatar-img { display: inline-block; flex: none; object-fit: cover; border-radius: 50%; background: var(--sunken); vertical-align: middle; }
+.avatar-sm { width: 32px; height: 32px; }
+.avatar-md { width: 52px; height: 52px; }
+.avatar-lg { width: 88px; height: 88px; }
+.avatar-xl { width: 112px; height: 112px; }
+.avatar .avatar-photo { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+.avatar:has(.avatar-photo) { background: none; padding: 0; overflow: hidden; }
+.avatar-cell { width: 48px; }
+.person-link { display: inline-flex; align-items: center; gap: 10px; color: inherit; }
+.person-link:hover { text-decoration: none; color: var(--accent); }
+.person-link:hover .avatar-img { box-shadow: 0 0 0 2px var(--accent); }
+.person-link .avatar-img { transition: box-shadow 0.2s; }
+.load-who.person-link > span { display: flex; flex-direction: column; min-width: 0; }
+
+.profile-card, .profile-hero {
+    position: relative; display: flex; gap: 22px; align-items: flex-start; padding: 22px 24px; margin-bottom: 22px;
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg);
+}
+.profile-hero { padding: 28px; overflow: hidden; }
+.profile-hero::before {
+    content: ""; position: absolute; inset: 0 0 auto 0; height: 92px; pointer-events: none;
+    background: linear-gradient(110deg, color-mix(in srgb, var(--accent) 20%, transparent), transparent 70%);
+}
+.profile-hero > * { position: relative; }
+.profile-photo { position: relative; flex: none; }
+.profile-photo .avatar-img { box-shadow: 0 0 0 4px var(--surface), 0 10px 24px -10px rgba(14, 18, 50, 0.45); }
+.photo-form { position: absolute; right: -2px; bottom: -2px; margin: 0; }
+.photo-pick {
+    display: grid; place-items: center; width: 36px; height: 36px; margin: 0; border-radius: 50%; cursor: pointer;
+    background: var(--accent); color: var(--accent-ink); box-shadow: 0 0 0 3px var(--surface); transition: transform 0.2s var(--ease);
+}
+.photo-pick:hover { transform: scale(1.1) rotate(-8deg); }
+.photo-pick .icon { width: 18px; height: 18px; }
+.profile-photo.is-uploading .avatar-img { opacity: 0.5; filter: grayscale(0.5); }
+.profile-body { flex: 1; min-width: 0; }
+.profile-name { margin: 0 0 2px; font-size: 1.35rem; }
+.profile-kicker { margin: 0 0 6px; color: var(--text-2); font-size: var(--fs-sm); }
+.profile-hero h1 { margin-bottom: 10px; }
+.profile-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.profile-facts { display: flex; flex-wrap: wrap; gap: 10px 26px; margin: 12px 0 14px; }
+.profile-facts dt { font-size: var(--fs-xs); color: var(--muted); }
+.profile-facts dd { margin: 2px 0 0; font: 600 1rem var(--font-display); font-variant-numeric: tabular-nums; }
+.contact-list { list-style: none; margin: 0 0 16px; padding: 0; display: flex; flex-wrap: wrap; gap: 10px 22px; }
+.contact-list li { display: inline-flex; align-items: center; gap: 8px; color: var(--text-2); }
+.contact-list .icon { color: var(--accent); }
+.profile-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.profile-edit { display: inline-block; margin-right: 12px; vertical-align: middle; }
+.profile-edit > summary { list-style: none; }
+.profile-edit > summary::-webkit-details-marker { display: none; }
+.contacts-form {
+    display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; margin-top: 12px; padding: 14px; border-radius: var(--r-md);
+    background: var(--surface-2); border: 1px solid var(--line); animation: pop-in 0.2s var(--ease);
+}
+.contacts-form > div { flex: 1 1 200px; }
+.contacts-form input { width: 100%; }
+
+.course-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.course { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--line); }
+.course strong { font: 600 1rem var(--font-display); }
+.course-groups { font-weight: 600; color: var(--accent); }
+
+.people-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.person { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--line); min-width: 0; }
+.person > div { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.person strong { overflow: hidden; text-overflow: ellipsis; }
+.person .muted { font-size: 0.8rem; }
+.person.is-me { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); background: color-mix(in srgb, var(--accent-soft) 50%, var(--surface)); }
+
+.photo-card { display: flex; gap: 20px; align-items: flex-start; margin-top: 18px; }
+.photo-card h2 { margin: 0 0 6px; }
+.photo-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.photo-actions label.btn, .table-wrap label.btn { margin: 0; }
+
+@media (max-width: 760px) {
+    .profile-card, .profile-hero { flex-direction: column; align-items: center; text-align: center; padding: 20px 16px; }
+    .profile-chips, .contact-list, .profile-actions, .profile-facts { justify-content: center; }
+    .contacts-form { text-align: left; }
+    .photo-card { flex-direction: column; align-items: center; text-align: center; }
+    .photo-actions { justify-content: center; }
+}
+
 /* ------------------------------------------------------------------ адаптивність: від телефона до надшироких екранів */
 /* Великі й надширокі монітори: трохи більший шрифт, вміст по центру (--content-max) */
 @media (min-width: 1800px) { html { font-size: 16px; } }
@@ -1189,7 +1442,15 @@ html.theme-anim::view-transition-new(root) { z-index: 2; }
 
 /* ------------------------------------------------------------------ друк (розклад тижня, таблиці) */
 @media print {
-    @page { margin: 12mm; }
+    @page {
+        size: A4 landscape; margin: 11mm 10mm 13mm;
+        @bottom-left { content: "Розклад коледжу"; font: 9pt sans-serif; color: #666; }
+        @bottom-right { content: "Сторінка " counter(page) " з " counter(pages); font: 9pt sans-serif; color: #666; }
+    }
+    .print-head { display: block; margin: 0 0 8px; font: 600 11pt sans-serif; }
+    .print-scope main > :not(.is-print-target):not(.page-head) { display: none !important; }
+    .print-scope .page-head > :not(:first-child) { display: none !important; }
+    .empty::before, .bar3d, .chart3d, .lesson-card, .tour { display: none !important; }
     body { background: #fff; }
     .sidebar, .sidebar-backdrop, .topbar, .toasts, .palette, .public-theme, .toolbar, .week-nav .btn, .week-tools,
     .lesson form, .actions, details.replace, details.inline-form, .skip-link { display: none !important; }

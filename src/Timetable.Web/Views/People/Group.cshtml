@@ -1,0 +1,61 @@
+@model GroupStudentsPage
+@{
+    ViewData["Title"] = $"Контингент {Model.GroupName}";
+    var returnUrl = Context.Request.Path.ToString();
+}
+<div class="page-head">
+    <div>
+        <h1>Група @Model.GroupName</h1>
+        <p class="subtitle">Контингент: @Model.Students.Count студентів. Залікові книжки й контакти бачить лише навчальна частина;
+            студенти бачать ПІБ одногрупників, викладачі — студентів груп, де ведуть заняття (RLS на <code>student</code>).</p>
+    </div>
+    <a class="btn" asp-controller="Groups" asp-action="Index"><icon name="chevron-left" />Усі групи</a>
+</div>
+
+@if (Model.Students.Count == 0)
+{
+    <p class="empty">У групі ще немає студентів.</p>
+}
+else
+{
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th></th><th>Студент</th><th>Підгрупа</th><th>Залікова книжка</th><th>Дата народження</th><th>Пошта</th><th>Телефон</th>@if (Model.CanEdit) { <th class="actions"></th> }</tr></thead>
+            <tbody>
+            @foreach (var s in Model.Students)
+            {
+                <tr>
+                    <td class="avatar-cell"><img class="avatar-img avatar-sm" src="/photos/student/@s.Id" alt="" width="36" height="36" loading="lazy" data-photo-preview /></td>
+                    <td><strong>@s.FullName</strong></td>
+                    <td class="nowrap">@(s.SubgroupNo is null ? "—" : $"пг{s.SubgroupNo}")</td>
+                    <td class="nowrap mono">@s.RecordBookNo</td>
+                    <td class="nowrap">@s.BirthDate?.ToString("dd.MM.yyyy")</td>
+                    <td>@if (s.Email is not null) { <a href="mailto:@s.Email">@s.Email</a> }</td>
+                    <td class="nowrap">@if (s.Phone is not null) { <a href="tel:@s.Phone">@PhoneFormat.Display(s.Phone)</a> }</td>
+                    @if (Model.CanEdit)
+                    {
+                        <td class="actions">
+                            <form method="post" action="/people/student/@s.Id/photo" enctype="multipart/form-data" class="inline">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="returnUrl" value="@returnUrl" />
+                                <label class="btn btn-sm" title="Завантажити фото студента">
+                                    <icon name="camera" />Фото
+                                    <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" data-photo hidden />
+                                </label>
+                            </form>
+                            @if (s.HasPhoto)
+                            {
+                                <form method="post" action="/people/student/@s.Id/photo/delete" class="inline" data-confirm="Видалити фото студента?">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="returnUrl" value="@returnUrl" />
+                                    <button type="submit" class="btn-link small">видалити</button>
+                                </form>
+                            }
+                        </td>
+                    }
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}

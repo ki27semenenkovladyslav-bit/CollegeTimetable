@@ -6,16 +6,28 @@
 <div class="page-head">
     <div>
         <h1>@(g is null ? "Моя група" : $"Група {g.GroupCode}")</h1>
-        <p class="subtitle">@(g is null ? "Обліковий запис не прив'язано до групи" : $"{g.CourseNo}-й курс · {g.SpecialtyCode} {g.Specialty}")</p>
+        <p class="subtitle">@(g is null ? "Обліковий запис не прив'язано до групи" : $"{g.CourseNo}-й курс, {g.SpecialtyCode} {g.Specialty}")</p>
     </div>
 </div>
 
 @if (g is not null)
 {
+    @if (Model.Me is { } me)
+    {
+        var facts = new List<(string, string)>
+        {
+            ("Залікова книжка", me.RecordBookNo),
+            ("Дата народження", me.BirthDate.ToString("dd.MM.yyyy")),
+            ("Підгрупа", me.SubgroupNo is null ? "без поділу" : me.SubgroupNo.ToString()!)
+        };
+        <partial name="_ProfileCard" model="@(new ProfileCardModel(me.FullName, $"Студент групи {g.GroupCode}",
+            "/photos/student/" + me.Id, me.HasPhoto, me.Email, me.Phone, "/student", facts))" />
+    }
+
     <h2 id="week">Розклад на тиждень</h2>
     <partial name="_WeekGrid" model="Model.Week" />
 
-    <h2 id="disciplines">Дисципліни та викладачі@(Model.SemesterLabel is null ? "" : $" · {Model.SemesterLabel}")</h2>
+    <h2 id="disciplines">Дисципліни та викладачі @if (Model.SemesterLabel is not null) { <span class="muted h-note">@Model.SemesterLabel</span> }</h2>
     @if (Model.Disciplines.Count == 0)
     {
         <p class="muted">Дисципліни семестру ще не розподілено між викладачами.</p>
@@ -39,7 +51,12 @@
                             first = false;
                         }
                         <td class="nowrap">@r.LessonType@(r.SubgroupNo is null ? "" : $", підгрупа {r.SubgroupNo}")</td>
-                        <td>@r.TeacherFullName</td>
+                        <td>
+                            <a class="person-link" href="/people/teacher/@r.TeacherId">
+                                <img class="avatar-img avatar-sm" src="/photos/teacher/@r.TeacherId" alt="" width="32" height="32" loading="lazy" />
+                                <span>@r.TeacherFullName</span>
+                            </a>
+                        </td>
                     </tr>
                 }
             }
@@ -49,4 +66,27 @@
     }
     <p class="hint">Сторінка лише для перегляду: роль <code>tt_student</code> має тільки <code>SELECT</code> публічних даних —
         години навантаження й ставки викладачів їй недоступні.</p>
+
+    <h2 id="classmates">Одногрупники</h2>
+    @if (Model.Classmates.Count == 0)
+    {
+        <p class="empty">Список групи ще не сформовано.</p>
+    }
+    else
+    {
+        <div class="people-grid" data-stagger>
+            @foreach (var s in Model.Classmates)
+            {
+                <div class="person @(s.Id == Model.Me?.Id ? "is-me" : "")">
+                    <img class="avatar-img avatar-md" src="/photos/student/@s.Id" alt="" width="56" height="56" loading="lazy" />
+                    <div>
+                        <strong>@s.FullName</strong>
+                        <span class="muted">@(s.Id == Model.Me?.Id ? "це ви" : s.SubgroupNo is null ? "" : $"підгрупа {s.SubgroupNo}")</span>
+                    </div>
+                </div>
+            }
+        </div>
+        <p class="hint">Студент бачить лише ПІБ і фото одногрупників: залікові книжки й контакти закриті колонковими правами,
+            а інші групи — політикою RLS <code>p_student_classmates</code>.</p>
+    }
 }

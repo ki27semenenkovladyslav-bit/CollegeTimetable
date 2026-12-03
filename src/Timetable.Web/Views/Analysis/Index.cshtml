@@ -63,12 +63,14 @@ else
                 }
             </select>
         </div>
-        <p class="muted small" style="margin:0 0 8px">
-            PostgreSQL @(settings.GetValueOrDefault("server_version")?.Split(' ')[0]) ·
-            work_mem @settings.GetValueOrDefault("work_mem") · shared_buffers @settings.GetValueOrDefault("shared_buffers") ·
-            журнал занять: @(long.TryParse(volume.GetValueOrDefault("lesson_occurrence"), out var occ) ? occ.ToString("N0") : "—") рядків ·
-            БД @volume.GetValueOrDefault("db_size") · теплих повторів: @Model.Run.Runs
-        </p>
+        <ul class="facts-inline">
+            <li>PostgreSQL @(settings.GetValueOrDefault("server_version")?.Split(' ')[0])</li>
+            <li>work_mem @settings.GetValueOrDefault("work_mem")</li>
+            <li>shared_buffers @settings.GetValueOrDefault("shared_buffers")</li>
+            <li>журнал занять: @(long.TryParse(volume.GetValueOrDefault("lesson_occurrence"), out var occ) ? occ.ToString("N0") : "—") рядків</li>
+            <li>БД @volume.GetValueOrDefault("db_size")</li>
+            <li>теплих повторів: @Model.Run.Runs</li>
+        </ul>
     </form>
 
     @foreach (var query in Model.Queries)
@@ -141,7 +143,7 @@ else
             @foreach (var c in Model.PlanCache)
             {
                 <tr>
-                    <td class="nowrap">@c.Label <span class="muted small">· @c.TakenAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</span></td>
+                    <td class="nowrap">@c.Label <span class="muted small">@c.TakenAt.ToKyiv().ToString("dd.MM.yyyy HH:mm")</span></td>
                     <td class="num">@c.Calls.ToString("N0")</td>
                     <td class="num">@c.Plans.ToString("N0")</td>
                     <td class="num">@(c.Calls == 0 ? "—" : (100.0 * c.Plans / c.Calls).ToString("0.0") + " %")</td>
@@ -171,7 +173,16 @@ else
                 }
             </select>
         </div>
+        <div>
+            <span class="label-like" id="plan-view-label">Вигляд</span>
+            <div class="segmented" role="radiogroup" aria-labelledby="plan-view-label">
+                <label><input type="radio" name="plan-view" value="tree" checked /><icon name="journal" />Дерево</label>
+                <label><input type="radio" name="plan-view" value="flame" /><icon name="flame" />Полум'яний графік</label>
+            </div>
+        </div>
     </div>
+    <p class="hint" id="flame-hint" hidden>Полум'яний графік: ширина блоку — частка повного часу вузла від батьківського, колір —
+        частка «власного» часу (синій — мало, червоний — «гарячий» вузол). Наведіть курсор на блок, щоб побачити деталі.</p>
     <div class="compare">
         <div>
             <label for="plan-a">Варіант А («до»)</label>

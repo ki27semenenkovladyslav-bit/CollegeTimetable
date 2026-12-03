@@ -46,7 +46,10 @@
     {
         <tr>
             <td>
-                @t.FullName
+                <a class="person-link" href="/people/teacher/@t.Id">
+                    <img class="avatar-img avatar-sm" src="/photos/teacher/@t.Id" alt="" width="32" height="32" loading="lazy" />
+                    <span>@t.FullName</span>
+                </a>
                 @if (t.IsCommissionHead) { <span class="badge badge-accent">голова комісії</span> }
             </td>
             <td class="small">@t.Commission</td>

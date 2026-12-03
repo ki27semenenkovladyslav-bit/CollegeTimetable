@@ -53,7 +53,7 @@ else
         @foreach (var r in Model.Rows)
         {
             <tr>
-                <td class="nowrap small">@r.ChangedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</td>
+                <td class="nowrap small">@r.ChangedAt.ToKyiv().ToString("dd.MM.yyyy HH:mm:ss")</td>
                 <td class="nowrap">
                     @if (r.AppUser is not null) { <span class="mono">@r.AppUser</span> }
                     else { <span class="muted" title="Зміна поза вебзастосунком (скрипт, psql)">@r.DbUser</span> }

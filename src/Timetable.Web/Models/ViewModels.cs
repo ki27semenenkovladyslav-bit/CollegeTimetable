@@ -83,8 +83,21 @@ public sealed class TeacherForm
     [Display(Name = "Звільнений")]
     public DateOnly? DismissedOn { get; set; }
 
+    [Display(Name = "Службова пошта")]
+    [EmailAddress(ErrorMessage = "Неправильна адреса пошти")]
+    public string? Email { get; set; }
+
+    [Display(Name = "Телефон")]
+    public string? Phone { get; set; }
+
+    [Display(Name = "Кабінет")]
+    public int? OfficeId { get; set; }
+
+    public bool HasPhoto { get; set; }
+
     public IReadOnlyList<Lookup> Commissions { get; set; } = [];
     public IReadOnlyList<Lookup> Positions { get; set; } = [];
+    public IReadOnlyList<Lookup> Rooms { get; set; } = [];
 
     public static readonly IReadOnlyList<SelectListItem> Categories =
     [
@@ -100,14 +113,28 @@ public sealed class TeacherForm
     // забезпечує домен person_name, і його відмову видно у формі.
     public TeacherInput ToInput() => new(LastName.Trim(), FirstName.Trim(),
         string.IsNullOrWhiteSpace(Patronymic) ? null : Patronymic.Trim(),
-        CommissionId!.Value, PositionId!.Value, Category, Rate, HiredOn!.Value, DismissedOn);
+        CommissionId!.Value, PositionId!.Value, Category, Rate, HiredOn!.Value, DismissedOn,
+        string.IsNullOrWhiteSpace(Email) ? null : Email.Trim().ToLowerInvariant(),
+        PhoneFormat.Normalize(Phone), OfficeId);
 
     public static TeacherForm From(TeacherRow t) => new()
     {
         Id = t.Id, LastName = t.LastName, FirstName = t.FirstName, Patronymic = t.Patronymic,
         CommissionId = t.CommissionId, PositionId = t.PositionId, Category = t.Category, Rate = t.Rate,
-        HiredOn = t.HiredOn, DismissedOn = t.DismissedOn
+        HiredOn = t.HiredOn, DismissedOn = t.DismissedOn, Email = t.Email, Phone = t.Phone, OfficeId = t.OfficeId,
+        HasPhoto = t.HasPhoto
     };
+}
+
+/// <summary>Номер телефону: прибирає пробіли, дужки й дефіси (формат перевіряє домен phone_ua у БД).</summary>
+public static class PhoneFormat
+{
+    public static string? Normalize(string? phone) =>
+        string.IsNullOrWhiteSpace(phone) ? null : new string(phone.Where(c => char.IsDigit(c) || c == '+').ToArray());
+
+    /// <summary>+380671234567 → +380 67 123 45 67</summary>
+    public static string Display(string phone) =>
+        phone.Length == 13 ? $"{phone[..4]} {phone[4..6]} {phone[6..9]} {phone[9..11]} {phone[11..]}" : phone;
 }
 
 public sealed class ClassroomIndexModel
@@ -206,7 +233,7 @@ public sealed class GroupForm
     public int? SpecialtyId { get; set; }
 
     [Display(Name = "Рік набору")]
-    public int AdmissionYear { get; set; } = DateTime.Today.Year;
+    public int AdmissionYear { get; set; } = Infrastructure.Kyiv.Today.Year;
 
     [Display(Name = "Номер групи в наборі")]
     public int GroupNo { get; set; } = 1;
@@ -324,6 +351,12 @@ public sealed class DashboardModel
     public IReadOnlyList<LessonView> TodayEvents { get; init; } = [];
     public int TodayEventsTotal { get; init; }
     public IReadOnlyList<TeacherLoadRow> TopLoad { get; init; } = [];
+    public IReadOnlyList<RoomHeatCell> RoomHeat { get; init; } = [];
+
+    public int HeatAt(int day, int pair) => RoomHeat.FirstOrDefault(c => c.DayOfWeek == day && c.PairNo == pair)?.Busy ?? 0;
+
+    /// <summary>Дні для карти: Пн–Пт, субота — лише якщо в неї є заняття.</summary>
+    public IEnumerable<int> HeatDays => Enumerable.Range(1, RoomHeat.Any(c => c.DayOfWeek == 6) ? 6 : 5);
     public IReadOnlyList<ChangeLogRow> RecentChanges { get; init; } = [];
 
     public int TodayTotal => TodayPairs.Sum(p => p.Total);
