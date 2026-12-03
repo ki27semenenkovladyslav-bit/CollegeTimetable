@@ -1,6 +1,6 @@
 @model DashboardModel
 @{
-    ViewData["Title"] = "Головна";
+    ViewData["Title"] = "Огляд";
     var s = Model.Stats;
     string Pct(long part, long total) => total == 0 ? "—" : (100.0 * part / total).ToString("0.0") + " %";
 }
@@ -13,28 +13,51 @@
 
 @if (s is not null)
 {
-    <div class="cards">
+    @* Табло семестру: показники з v_* представлень БД *@
+    <div class="cards" aria-label="Показники семестру">
         <div class="card"><div class="value">@s.Groups</div><div class="label">груп навчається</div></div>
         <div class="card"><div class="value">@s.ActiveTeachers</div><div class="label">викладачів працює</div></div>
         <div class="card"><div class="value">@s.Classrooms</div><div class="label">аудиторій</div></div>
         <div class="card"><div class="value">@s.Slots.ToString("N0")</div><div class="label">слотів у розкладі семестру</div></div>
         <div class="card"><div class="value">@Pct(s.LessonsConducted + s.LessonsReplaced, s.LessonsTotal)</div><div class="label">занять семестру вже проведено</div></div>
-        <div class="card"><div class="value">@s.LessonsReplaced.ToString("N0")</div><div class="label">замін · @s.LessonsCancelled.ToString("N0") скасовано</div></div>
-        <div class="card"><div class="value">@s.TeachersOverNorm</div><div class="label">викладачів понад норму ставки</div></div>
-        <div class="card"><div class="value">@s.UnassignedItems</div><div class="label">рядків плану без повного розподілу</div></div>
+        <div class="card"><div class="value">@s.LessonsReplaced.ToString("N0")</div><div class="label">замін, а скасовано @s.LessonsCancelled.ToString("N0")</div></div>
+        <div class="card @(s.TeachersOverNorm > 0 ? "is-alert" : "")"><div class="value">@s.TeachersOverNorm</div><div class="label">викладачів понад норму ставки</div></div>
+        <div class="card @(s.UnassignedItems > 0 ? "is-alert" : "")"><div class="value">@s.UnassignedItems</div><div class="label">рядків плану без повного розподілу</div></div>
     </div>
 }
 
 <h2>Розділи</h2>
 <div class="links">
-    <a asp-controller="Timetable" asp-action="Index">Розклад<span>Сітка групи, викладача чи аудиторії; постановка занять із перевіркою конфліктів у БД</span></a>
-    <a asp-controller="Journal" asp-action="Index">Журнал занять<span>Проведено, скасовано, заміни — з підбором вільних викладачів</span></a>
-    <a asp-controller="Workload" asp-action="Index">Навантаження<span>Розподіл годин навчального плану між викладачами</span></a>
-    <a asp-controller="Workload" asp-action="Teachers">Норми викладачів<span>Річне навантаження: норма ставки, розподілено, у розкладі, проведено</span></a>
+    <a asp-controller="Timetable" asp-action="Index">
+        <span class="link-icon"><icon name="calendar" /></span>
+        <span class="link-text"><strong>Розклад</strong><span>Сітка групи, викладача чи аудиторії; постановка занять із перевіркою конфліктів у БД</span></span>
+    </a>
+    <a asp-controller="Journal" asp-action="Index">
+        <span class="link-icon"><icon name="journal" /></span>
+        <span class="link-text"><strong>Журнал занять</strong><span>Проведено, скасовано, заміни з підбором вільних викладачів</span></span>
+    </a>
+    <a asp-controller="Workload" asp-action="Index">
+        <span class="link-icon"><icon name="scale" /></span>
+        <span class="link-text"><strong>Навантаження</strong><span>Розподіл годин навчального плану між викладачами</span></span>
+    </a>
+    <a asp-controller="Workload" asp-action="Teachers">
+        <span class="link-icon"><icon name="gauge" /></span>
+        <span class="link-text"><strong>Норми викладачів</strong><span>Річне навантаження: норма ставки, розподілено, у розкладі, проведено</span></span>
+    </a>
     @if (Model.IsAdmin)
     {
-        <a asp-controller="Users" asp-action="Index">Користувачі<span>Облікові записи п'яти ролей: прив'язка до викладача чи групи, блокування, паролі</span></a>
-        <a asp-controller="History" asp-action="Index">Історія змін<span>Аудит навантаження, розкладу й журналу: хто, коли і що змінив</span></a>
-        <a asp-controller="Analysis" asp-action="Index">Аналіз запитів<span>Плани EXPLAIN (ANALYZE, BUFFERS) до і після оптимізації</span></a>
+        <a asp-controller="Users" asp-action="Index">
+            <span class="link-icon"><icon name="users" /></span>
+            <span class="link-text"><strong>Користувачі</strong><span>Облікові записи п'яти ролей: прив'язка до викладача чи групи, блокування, паролі</span></span>
+        </a>
+        <a asp-controller="History" asp-action="Index">
+            <span class="link-icon"><icon name="history" /></span>
+            <span class="link-text"><strong>Історія змін</strong><span>Аудит навантаження, розкладу, журналу й облікових записів: хто, коли і що змінив</span></span>
+        </a>
+        <a asp-controller="Analysis" asp-action="Index">
+            <span class="link-icon"><icon name="chart" /></span>
+            <span class="link-text"><strong>Аналіз запитів</strong><span>Плани EXPLAIN (ANALYZE, BUFFERS) до і після оптимізації</span></span>
+        </a>
     }
 </div>
+<p class="hint">Швидкий перехід до будь-якого розділу: <kbd>Ctrl</kbd> <kbd>K</kbd> або <kbd>/</kbd>.</p>

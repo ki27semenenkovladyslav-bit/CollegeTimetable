@@ -1,29 +1,35 @@
 @model WeekView
 @* Тиждень занять журналу (Пн–Сб): фактичний розклад зі скасуваннями й замінами *@
 <div class="week-nav">
-    <a class="btn btn-sm" asp-action="@Model.Action" asp-route-week="@WeekView.Iso(Model.Monday.AddDays(-7))">← Попередній</a>
+    <a class="btn btn-sm" asp-action="@Model.Action" asp-route-week="@WeekView.Iso(Model.Monday.AddDays(-7))"
+       data-nav-prev data-command="Попередній тиждень" title="Попередній тиждень (клавіша ←)"><icon name="chevron-left" />Попередній</a>
     <div class="week-label">
         <strong>@Model.Label</strong>
         @if (Model.Week is { } w)
         {
-            <span class="muted">@w.WeekNo-й тиждень семестру · @w.ParityName@(w.IsTeaching ? "" : " · ненавчальний")</span>
+            <span class="muted">@w.WeekNo-й тиждень семестру, @w.ParityName@(w.IsTeaching ? "" : ", ненавчальний")</span>
         }
     </div>
-    <a class="btn btn-sm" asp-action="@Model.Action" asp-route-week="@WeekView.Iso(Model.Monday.AddDays(7))">Наступний →</a>
+    <a class="btn btn-sm" asp-action="@Model.Action" asp-route-week="@WeekView.Iso(Model.Monday.AddDays(7))"
+       data-nav-next data-command="Наступний тиждень" title="Наступний тиждень (клавіша →)">Наступний<icon name="chevron-right" /></a>
     @if (!Model.IsCurrent)
     {
-        <a asp-action="@Model.Action">Поточний тиждень</a>
+        <a asp-action="@Model.Action" data-command="Поточний тиждень">Поточний тиждень</a>
     }
-    @if (Model.IcsAction is not null && Model.Lessons.Count > 0)
-    {
-        <a class="btn btn-sm week-export" asp-action="@Model.IcsAction" asp-route-week="@WeekView.Iso(Model.Monday)"
-           title="Файл iCalendar для Google Calendar, Outlook, Apple Calendar">Експорт у календар (.ics)</a>
-    }
+    <div class="week-tools">
+        @if (Model.IcsAction is not null && Model.Lessons.Count > 0)
+        {
+            <a class="btn btn-sm" asp-action="@Model.IcsAction" asp-route-week="@WeekView.Iso(Model.Monday)"
+               data-command="Експортувати тиждень у календар (.ics)"
+               title="Файл iCalendar для Google Calendar, Outlook, Apple Calendar"><icon name="download" />Експорт у календар (.ics)</a>
+        }
+        <button type="button" class="btn btn-sm" data-print data-command="Надрукувати розклад тижня"><icon name="printer" />Друк</button>
+    </div>
 </div>
 
 @if (Model.Lessons.Count == 0)
 {
-    <p class="muted empty">Цього тижня занять немає — канікули, сесія або журнал ще не сформовано.</p>
+    <p class="muted empty">Цього тижня занять немає: канікули, сесія або журнал ще не сформовано. Перейдіть до іншого тижня стрілками вгорі.</p>
 }
 else
 {
@@ -41,7 +47,7 @@ else
         <tbody>
         @foreach (var p in Model.Pairs)
         {
-            <tr>
+            <tr data-pair="@p.PairNo">
                 <td class="pair"><strong>@p.PairNo</strong><br />@p.StartsAt.ToString("HH:mm")–@p.EndsAt.ToString("HH:mm")</td>
                 @foreach (var d in Model.Days)
                 {

@@ -26,6 +26,8 @@ builder.Services.Configure<RouteOptions>(o => o.LowercaseUrls = true);
 // Кирилиця в HTML без перетворення на &#x…; (безпечне HTML-кодування спецсимволів лишається)
 builder.Services.Configure<WebEncoderOptions>(o => o.TextEncoderSettings = new TextEncoderSettings(UnicodeRanges.All));
 builder.Services.AddHttpContextAccessor();
+// Кеш розкладу дзвінків і навчального тижня для «дзвінка» в бічному меню (BellViewComponent)
+builder.Services.AddMemoryCache();
 builder.Services.AddScoped<IAppSession, HttpAppSession>();
 // Автопідготовка запитів (кеш планів PostgreSQL) — розділ «Кеш планів» у docs/perf-report.md
 builder.Services.AddTimetableData(connectionString, new DataOptions(

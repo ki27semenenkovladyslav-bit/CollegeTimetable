@@ -3,91 +3,178 @@
     var action = ViewContext.RouteData.Values["action"]?.ToString();
     var signedIn = User.Identity?.IsAuthenticated == true;
     var role = User.AppRole();
-    string Active(string c, string? a = null) =>
+    var displayName = User.DisplayName();
+    var initials = string.Concat(displayName.Split(new[] { ' ', ',', '.' }, StringSplitOptions.RemoveEmptyEntries)
+        .Take(2).Select(w => char.ToUpper(w[0], System.Globalization.CultureInfo.CurrentCulture)));
+    bool IsActive(string c, string? a = null) =>
         string.Equals(controller, c, StringComparison.OrdinalIgnoreCase)
-        && (a is null || string.Equals(action, a, StringComparison.OrdinalIgnoreCase)) ? "active" : "";
+        && (a is null || string.Equals(action, a, StringComparison.OrdinalIgnoreCase));
+    string Active(string c, string? a = null) => IsActive(c, a) ? "active" : "";
+    string? Current(string c, string? a = null) => IsActive(c, a) ? "page" : null;
 }
 <!DOCTYPE html>
-<html lang="uk">
+<html lang="uk" data-theme="light">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
     <title>@ViewData["Title"] · Розклад коледжу</title>
+    @* Тема й стан меню — до першого малювання, щоб сторінка не «блимала» світлою темою *@
+    <script>
+        (function () {
+            var root = document.documentElement;
+            try {
+                var choice = localStorage.getItem("tt-theme") || "system";
+                var dark = choice === "dark" || (choice === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+                root.setAttribute("data-theme", dark ? "dark" : "light");
+                root.setAttribute("data-theme-choice", choice);
+                if (localStorage.getItem("tt-sidebar") === "collapsed") { root.setAttribute("data-sidebar", "collapsed"); }
+            } catch (e) { }
+        })();
+    </script>
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
 </head>
 <body>
-<header class="topbar">
-    <div class="topbar-inner">
-        <a class="brand" asp-controller="Home" asp-action="Index">Розклад коледжу</a>
-        @if (signedIn)
-        {
+<partial name="_Icons" />
+@if (signedIn)
+{
+    <a class="skip-link" href="#content">Перейти до змісту</a>
+    <div class="shell">
+        <aside class="sidebar" id="sidebar" aria-label="Головне меню">
+            <div class="sidebar-head">
+                <a class="brand" asp-controller="Home" asp-action="Index" title="Розклад коледжу">
+                    <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+                        <rect class="bm-bg" x="0.5" y="0.5" width="31" height="31" rx="9" />
+                        <rect class="bm-cell" x="7" y="7" width="5" height="5" rx="1.2" /><rect class="bm-cell" x="13.5" y="7" width="5" height="5" rx="1.2" /><rect class="bm-cell" x="20" y="7" width="5" height="5" rx="1.2" />
+                        <rect class="bm-cell" x="7" y="13.5" width="5" height="5" rx="1.2" /><rect class="bm-now" x="13.5" y="13.5" width="5" height="5" rx="1.2" /><rect class="bm-cell" x="20" y="13.5" width="5" height="5" rx="1.2" />
+                        <rect class="bm-cell" x="7" y="20" width="5" height="5" rx="1.2" /><rect class="bm-cell" x="13.5" y="20" width="5" height="5" rx="1.2" /><rect class="bm-cell" x="20" y="20" width="5" height="5" rx="1.2" />
+                    </svg>
+                    <span class="brand-text"><strong>Розклад</strong><span>коледжу</span></span>
+                </a>
+                <button type="button" class="icon-btn sidebar-collapse" data-sidebar-toggle aria-controls="sidebar" title="Згорнути меню">
+                    <icon name="sidebar" /><span class="sr-only">Згорнути або розгорнути меню</span>
+                </button>
+            </div>
+
             @* Меню відповідає ролі; ті самі межі закривають політики [Authorize] і права ролі БД *@
-            <nav class="nav">
+            <nav class="side-nav">
                 @switch (role)
                 {
                     case AppRole.Teacher:
-                        <a asp-controller="Cabinet" asp-action="Index" class="@Active("Cabinet")">Мій кабінет</a>
+                        <div class="nav-group">
+                            <a asp-controller="Cabinet" asp-action="Index" class="@Active("Cabinet")" aria-current="@Current("Cabinet")" title="Мій кабінет"><icon name="briefcase" /><span>Мій кабінет</span></a>
+                        </div>
                         break;
                     case AppRole.Student:
-                        <a asp-controller="Student" asp-action="Index" class="@Active("Student")">Моя група</a>
+                        <div class="nav-group">
+                            <a asp-controller="Student" asp-action="Index" class="@Active("Student")" aria-current="@Current("Student")" title="Моя група"><icon name="cap" /><span>Моя група</span></a>
+                        </div>
                         break;
                     case AppRole.Viewer:
-                        <a asp-controller="Timetable" asp-action="Index" class="@Active("Timetable")">Розклад</a>
+                        <div class="nav-group">
+                            <a asp-controller="Timetable" asp-action="Index" class="@Active("Timetable")" aria-current="@Current("Timetable")" title="Розклад"><icon name="calendar" /><span>Розклад</span></a>
+                        </div>
                         break;
                     default:
-                        <a asp-controller="Home" asp-action="Index" class="@Active("Home")">Огляд</a>
-                        <a asp-controller="Timetable" asp-action="Index" class="@Active("Timetable")">Розклад</a>
-                        <a asp-controller="Journal" asp-action="Index" class="@Active("Journal")">Журнал</a>
-                        <a asp-controller="Workload" asp-action="Index" class="@Active("Workload", "Index")">Навантаження</a>
-                        <a asp-controller="Workload" asp-action="Teachers" class="@Active("Workload", "Teachers")">Норми викладачів</a>
+                        <div class="nav-group">
+                            <p class="nav-heading">Навчальна частина</p>
+                            <a asp-controller="Home" asp-action="Index" class="@Active("Home")" aria-current="@Current("Home")" title="Огляд"><icon name="home" /><span>Огляд</span></a>
+                            <a asp-controller="Timetable" asp-action="Index" class="@Active("Timetable")" aria-current="@Current("Timetable")" title="Розклад"><icon name="calendar" /><span>Розклад</span></a>
+                            <a asp-controller="Journal" asp-action="Index" class="@Active("Journal")" aria-current="@Current("Journal")" title="Журнал занять"><icon name="journal" /><span>Журнал занять</span></a>
+                            <a asp-controller="Workload" asp-action="Index" class="@Active("Workload", "Index")" aria-current="@Current("Workload", "Index")" title="Навантаження"><icon name="scale" /><span>Навантаження</span></a>
+                            <a asp-controller="Workload" asp-action="Teachers" class="@Active("Workload", "Teachers")" aria-current="@Current("Workload", "Teachers")" title="Норми викладачів"><icon name="gauge" /><span>Норми викладачів</span></a>
+                        </div>
                         @if (role == AppRole.Admin)
                         {
-                            var referenceActive = new[] { "Teachers", "Groups", "Classrooms", "Disciplines" }
-                                .Any(c => string.Equals(controller, c, StringComparison.OrdinalIgnoreCase));
-                            @* Довідники — один випадний список (details/summary: працює й без JavaScript) *@
-                            <details class="nav-menu" data-nav-menu>
-                                <summary class="@(referenceActive ? "active" : "")">Довідники</summary>
-                                <div class="nav-menu-list">
-                                    <a asp-controller="Teachers" asp-action="Index" class="@Active("Teachers")">Викладачі</a>
-                                    <a asp-controller="Groups" asp-action="Index" class="@Active("Groups")">Групи</a>
-                                    <a asp-controller="Classrooms" asp-action="Index" class="@Active("Classrooms")">Аудиторії</a>
-                                    <a asp-controller="Disciplines" asp-action="Index" class="@Active("Disciplines")">Дисципліни</a>
-                                </div>
-                            </details>
-                            var adminActive = new[] { "Users", "History", "Analysis" }
-                                .Any(c => string.Equals(controller, c, StringComparison.OrdinalIgnoreCase));
-                            <details class="nav-menu" data-nav-menu>
-                                <summary class="@(adminActive ? "active" : "")">Адміністрування</summary>
-                                <div class="nav-menu-list">
-                                    <a asp-controller="Users" asp-action="Index" class="@Active("Users")">Користувачі</a>
-                                    <a asp-controller="History" asp-action="Index" class="@Active("History")">Історія змін</a>
-                                    <a asp-controller="Analysis" asp-action="Index" class="@Active("Analysis")">Аналіз запитів</a>
-                                </div>
-                            </details>
+                            <div class="nav-group">
+                                <p class="nav-heading">Довідники</p>
+                                <a asp-controller="Teachers" asp-action="Index" class="@Active("Teachers")" aria-current="@Current("Teachers")" title="Викладачі"><icon name="teacher" /><span>Викладачі</span></a>
+                                <a asp-controller="Groups" asp-action="Index" class="@Active("Groups")" aria-current="@Current("Groups")" title="Групи"><icon name="cap" /><span>Групи</span></a>
+                                <a asp-controller="Classrooms" asp-action="Index" class="@Active("Classrooms")" aria-current="@Current("Classrooms")" title="Аудиторії"><icon name="door" /><span>Аудиторії</span></a>
+                                <a asp-controller="Disciplines" asp-action="Index" class="@Active("Disciplines")" aria-current="@Current("Disciplines")" title="Дисципліни"><icon name="book" /><span>Дисципліни</span></a>
+                            </div>
+                            <div class="nav-group">
+                                <p class="nav-heading">Адміністрування</p>
+                                <a asp-controller="Users" asp-action="Index" class="@Active("Users")" aria-current="@Current("Users")" title="Користувачі"><icon name="users" /><span>Користувачі</span></a>
+                                <a asp-controller="History" asp-action="Index" class="@Active("History")" aria-current="@Current("History")" title="Історія змін"><icon name="history" /><span>Історія змін</span></a>
+                                <a asp-controller="Analysis" asp-action="Index" class="@Active("Analysis")" aria-current="@Current("Analysis")" title="Аналіз запитів"><icon name="chart" /><span>Аналіз запитів</span></a>
+                            </div>
                         }
                         break;
                 }
             </nav>
-            <div class="user">
-                @if (string.Equals(User.DisplayName(), role.ToDisplayName(), StringComparison.CurrentCultureIgnoreCase))
-                {
-                    <span class="role-tag">@User.DisplayName()</span>
-                }
-                else
-                {
-                    <span>@User.DisplayName() · <span class="role-tag">@role.ToDisplayName()</span></span>
-                }
-                <form asp-controller="Account" asp-action="Logout" method="post">
-                    <button type="submit" class="btn-link">Вийти</button>
+
+            <vc:bell />
+
+            <div class="sidebar-user">
+                <span class="avatar" aria-hidden="true">@initials</span>
+                <div class="who">
+                    <strong>@displayName</strong>
+                    @if (!string.Equals(displayName, role.ToDisplayName(), StringComparison.CurrentCultureIgnoreCase))
+                    {
+                        <span>@role.ToDisplayName()</span>
+                    }
+                </div>
+                <form asp-controller="Account" asp-action="Logout" method="post" data-logout-form>
+                    <button type="submit" class="icon-btn" title="Вийти"><icon name="logout" /><span class="sr-only">Вийти</span></button>
                 </form>
             </div>
-        }
+        </aside>
+        <div class="sidebar-backdrop" data-sidebar-close></div>
+
+        <div class="workspace">
+            <header class="topbar">
+                <button type="button" class="icon-btn menu-btn" data-sidebar-open aria-controls="sidebar" title="Меню">
+                    <icon name="menu" /><span class="sr-only">Відкрити меню</span>
+                </button>
+                <button type="button" class="search-trigger" data-palette-open>
+                    <icon name="search" />
+                    <span class="search-trigger-text">Пошук розділів і дій</span>
+                    <kbd>Ctrl K</kbd>
+                </button>
+                <div class="topbar-actions">
+                    <button type="button" class="icon-btn" data-theme-toggle title="Змінити тему">
+                        <icon name="moon" class="when-light" /><icon name="sun" class="when-dark" />
+                        <span class="sr-only">Перемкнути світлу або темну тему</span>
+                    </button>
+                </div>
+            </header>
+            <main id="content" tabindex="-1">
+                <partial name="_Flash" />
+                @RenderBody()
+            </main>
+        </div>
     </div>
-</header>
-<main>
-    <partial name="_Flash" />
-    @RenderBody()
-</main>
+
+    @* Палітра команд (Ctrl+K): розділи меню, дії сторінки ([data-command]) і налаштування *@
+    <dialog class="palette" data-palette aria-label="Палітра команд">
+        <div class="palette-search">
+            <icon name="search" />
+            <input type="text" data-palette-input placeholder="Куди перейти або що зробити?" autocomplete="off" spellcheck="false"
+                   role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" />
+            <kbd>Esc</kbd>
+        </div>
+        <ul class="palette-list" id="palette-list" role="listbox" data-palette-list></ul>
+        <div class="palette-foot">
+            <span><kbd>↑</kbd> <kbd>↓</kbd> вибір</span>
+            <span><kbd>Enter</kbd> виконати</span>
+            <span><kbd>←</kbd> <kbd>→</kbd> тиждень чи день на сторінках розкладу</span>
+        </div>
+    </dialog>
+}
+else
+{
+    <button type="button" class="icon-btn public-theme" data-theme-toggle title="Змінити тему">
+        <icon name="moon" class="when-light" /><icon name="sun" class="when-dark" />
+        <span class="sr-only">Перемкнути світлу або темну тему</span>
+    </button>
+    <main id="content" class="public-main">
+        <partial name="_Flash" />
+        @RenderBody()
+    </main>
+}
+<div class="toasts" data-toasts aria-live="polite"></div>
+<script src="~/js/ui.js" asp-append-version="true"></script>
 <script src="~/js/site.js" asp-append-version="true"></script>
 @await RenderSectionAsync("Scripts", required: false)
 </body>

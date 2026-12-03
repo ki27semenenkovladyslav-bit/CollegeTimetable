@@ -2,6 +2,8 @@
 @{
     ViewData["Title"] = "Розклад";
     string ModeLabel(GridMode m) => m switch { GridMode.Teacher => "Викладач", GridMode.Classroom => "Аудиторія", _ => "Група" };
+    var todayDow = (int)DateTime.Today.DayOfWeek;
+    string Today(int d) => d == todayDow ? "today" : "";
 }
 <div class="page-head">
     <div>
@@ -15,15 +17,18 @@
             <p class="subtitle">Розклад груп і аудиторій на семестр.</p>
         }
     </div>
+    <div class="week-tools">
+    <button type="button" class="btn" data-print data-command="Надрукувати розклад"><icon name="printer" />Друк</button>
     @if (Model.CanEdit)
     {
         <form asp-action="Generate" method="post" class="inline">
             <input type="hidden" name="semester" value="@Model.SemesterId" />
             <input type="hidden" name="mode" value="@Model.Mode" />
             <input type="hidden" name="id" value="@Model.EntityId" />
-            <button type="submit" class="btn">Згенерувати журнал занять</button>
+            <button type="submit" class="btn btn-primary"><icon name="journal" />Згенерувати журнал занять</button>
         </form>
     }
+    </div>
 </div>
 
 <form method="get" class="toolbar">
@@ -80,17 +85,17 @@
     <thead>
     <tr>
         <th class="pair">Пара</th>
-        @foreach (var d in Model.Days) { <th>@TimetablePageModel.DayNames[d]</th> }
+        @foreach (var d in Model.Days) { <th class="@Today(d)">@TimetablePageModel.DayNames[d]</th> }
     </tr>
     </thead>
     <tbody>
     @foreach (var p in Model.Pairs)
     {
-        <tr>
+        <tr data-pair="@p.PairNo">
             <td class="pair"><strong>@p.PairNo</strong><br />@p.StartsAt.ToString("HH:mm")–@p.EndsAt.ToString("HH:mm")</td>
             @foreach (var d in Model.Days)
             {
-                <td>
+                <td class="@Today(d)">
                     @foreach (var s in Model.At(d, p.PairNo))
                     {
                         <div class="lesson @s.LessonTypeCode @(Model.IsConflict(s.SlotId) ? "is-conflict" : "")" title="@s.Discipline · @s.LessonType">

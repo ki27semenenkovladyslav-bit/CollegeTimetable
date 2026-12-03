@@ -1,0 +1,12 @@
+@model BellModel
+@* Живий «дзвінок»: поточна пара або перерва й відлік до дзвінка (рахує ui.js за київським часом) *@
+<section class="bell" data-bell data-pairs="@Model.PairsData" data-teaching="@((Model.Week?.IsTeaching ?? false) ? "1" : "0")"
+         aria-label="Дзвінки" title="@Model.WeekLabel">
+    <span class="bell-badge" data-bell-badge aria-hidden="true"><icon name="bell" /></span>
+    <div class="bell-body">
+        <p class="bell-week">@Model.WeekLabel</p>
+        <p class="bell-title" data-bell-title>Розклад дзвінків</p>
+        <p class="bell-time" data-bell-time>@(Model.Pairs.Count == 0 ? "" : $"{Model.Pairs[0].StartsAt:HH\\:mm} – {Model.Pairs[^1].EndsAt:HH\\:mm}")</p>
+        <div class="bell-progress" aria-hidden="true"><span data-bell-bar></span></div>
+    </div>
+</section>

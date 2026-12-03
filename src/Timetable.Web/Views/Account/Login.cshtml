@@ -1,55 +1,103 @@
 @model LoginForm
 @{
     ViewData["Title"] = "Вхід";
-}
-<div class="login">
-    <h1>Вхід</h1>
-    <p class="subtitle" style="margin-bottom:20px">Розклад занять і педагогічне навантаження</p>
-    <partial name="_FormErrors" />
-    <form asp-action="Login" method="post">
-        <input type="hidden" asp-for="ReturnUrl" />
-        <div class="field">
-            <label asp-for="Login"></label>
-            <input asp-for="Login" autocomplete="username" autofocus />
-            <span asp-validation-for="Login" class="field-error"></span>
-        </div>
-        <div class="field">
-            <label asp-for="Password"></label>
-            <input asp-for="Password" autocomplete="current-password" />
-            <span asp-validation-for="Password" class="field-error"></span>
-        </div>
-        <button type="submit" class="btn btn-primary">Увійти</button>
-    </form>
-
-    @if (Model.DemoEnabled)
+    string RoleIcon(string login) => login switch
     {
-        <section class="demo" aria-labelledby="demo-title">
-            <h2 id="demo-title">Швидкий вхід</h2>
-            <p class="hint">
-                Демонстраційний режим: демо-користувачі для кожної ролі.
-                @if (Model.DemoOneClick)
+        "admin" => "shield",
+        "dispatcher" => "dispatch",
+        "teacher" => "briefcase",
+        "student" => "cap",
+        _ => "eye"
+    };
+    // Декоративна мініатюра тижня: l — лекція, g — практичне, a — лабораторна, x — скасовано, n — «зараз»
+    string[][] week =
+    [
+        ["l", "g", "", "a", "l"],
+        ["g", "l", "a n", "l", "x"],
+        ["a", "", "l", "g", ""],
+        ["", "x", "g", "", "a"]
+    ];
+}
+<div class="auth">
+    <section class="auth-aside" aria-label="Про систему">
+        <a class="brand" asp-controller="Home" asp-action="Index">
+            <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+                <rect class="bm-bg" x="0.5" y="0.5" width="31" height="31" rx="9" />
+                <rect class="bm-cell" x="7" y="7" width="5" height="5" rx="1.2" /><rect class="bm-cell" x="13.5" y="7" width="5" height="5" rx="1.2" /><rect class="bm-cell" x="20" y="7" width="5" height="5" rx="1.2" />
+                <rect class="bm-cell" x="7" y="13.5" width="5" height="5" rx="1.2" /><rect class="bm-now" x="13.5" y="13.5" width="5" height="5" rx="1.2" /><rect class="bm-cell" x="20" y="13.5" width="5" height="5" rx="1.2" />
+                <rect class="bm-cell" x="7" y="20" width="5" height="5" rx="1.2" /><rect class="bm-cell" x="13.5" y="20" width="5" height="5" rx="1.2" /><rect class="bm-cell" x="20" y="20" width="5" height="5" rx="1.2" />
+            </svg>
+            <span class="brand-text"><strong>Розклад</strong><span>коледжу</span></span>
+        </a>
+        <div class="auth-headline">
+            <h1>Розклад занять і педагогічне навантаження</h1>
+            <p>Сітка груп, викладачів і аудиторій, журнал занять із замінами та розподіл годин навчального плану.
+               Конфлікти й ліміти перевіряє сама база даних.</p>
+        </div>
+        <div class="auth-week" aria-hidden="true">
+            <span class="d"></span><span class="d">Пн</span><span class="d">Вт</span><span class="d">Ср</span><span class="d">Чт</span><span class="d">Пт</span>
+            @for (var row = 0; row < week.Length; row++)
+            {
+                <span class="p">@(row + 1)</span>
+                @foreach (var cell in week[row])
                 {
-                    <text>Вхід в 1 клік — пароль бере сервер і перевіряє БД (<code>fn_app_login</code>).</text>
+                    <span class="@cell.Replace("n", "now")"></span>
                 }
-                else
-                {
-                    <text>Клік підставить логін; пароль — <code>TT_WEB_PASSWORD</code> з <code>.env</code>.</text>
-                }
-            </p>
-            <div class="demo-grid">
-                @foreach (var account in DemoOptions.Accounts)
-                {
-                    <form asp-action="Demo" method="post">
-                        <input type="hidden" name="login" value="@account.Login" />
-                        <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
-                        <button type="submit" class="demo-btn">
-                            <strong>@account.Label</strong>
-                            <span class="mono">@account.Login</span>
-                            <span>@account.Hint</span>
-                        </button>
-                    </form>
-                }
-            </div>
-        </section>
-    }
+            }
+        </div>
+    </section>
+
+    <section class="auth-main">
+        <div class="login">
+            <h1>Вхід</h1>
+            <p class="subtitle">Увійдіть обліковим записом коледжу.</p>
+            <partial name="_FormErrors" />
+            <form asp-action="Login" method="post">
+                <input type="hidden" asp-for="ReturnUrl" />
+                <div class="field">
+                    <label asp-for="Login"></label>
+                    <input asp-for="Login" autocomplete="username" autofocus />
+                    <span asp-validation-for="Login" class="field-error"></span>
+                </div>
+                <div class="field">
+                    <label asp-for="Password"></label>
+                    <input asp-for="Password" autocomplete="current-password" />
+                    <span asp-validation-for="Password" class="field-error"></span>
+                </div>
+                <button type="submit" class="btn btn-primary">Увійти</button>
+            </form>
+
+            @if (Model.DemoEnabled)
+            {
+                <section class="demo" aria-labelledby="demo-title">
+                    <h2 id="demo-title">Швидкий вхід</h2>
+                    <p class="hint">
+                        Демонстраційний режим: по одному користувачу на кожну роль.
+                        @if (Model.DemoOneClick)
+                        {
+                            <text>Вхід в 1 клік, пароль бере сервер і перевіряє БД (<code>fn_app_login</code>).</text>
+                        }
+                        else
+                        {
+                            <text>Клік підставить логін; пароль — <code>TT_WEB_PASSWORD</code> з <code>.env</code>.</text>
+                        }
+                    </p>
+                    <div class="demo-grid">
+                        @foreach (var account in DemoOptions.Accounts)
+                        {
+                            <form asp-action="Demo" method="post">
+                                <input type="hidden" name="login" value="@account.Login" />
+                                <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+                                <button type="submit" class="demo-btn">
+                                    <span class="link-icon"><icon name="@RoleIcon(account.Login)" /></span>
+                                    <strong>@account.Label<span class="mono">@account.Login</span></strong>
+                                    <small>@account.Hint</small>
+                                </button>
+                            </form>
+                        }
+                    </div>
+                </section>
+            }
+        </div>
+    </section>
 </div>

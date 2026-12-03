@@ -1,5 +1,5 @@
-// CollegeTimetable — мінімум JavaScript: підтвердження дій, підбір вільних аудиторій і замінювачів,
-// поля форми користувача за роллю. Текст із даних — лише через textContent.
+// CollegeTimetable — логіка сторінок: підтвердження дій, підбір вільних аудиторій і замінювачів,
+// поля форми користувача за роллю (оболонка інтерфейсу — ui.js). Текст із даних — лише через textContent.
 (function () {
     "use strict";
 
@@ -91,23 +91,6 @@
                 });
         });
     });
-
-    // Випадне меню навігації: закривається кліком поза ним або клавішею Esc
-    var navMenus = document.querySelectorAll("[data-nav-menu]");
-    if (navMenus.length) {
-        document.addEventListener("click", function (e) {
-            navMenus.forEach(function (menu) {
-                if (menu.open && !menu.contains(e.target)) {
-                    menu.open = false;
-                }
-            });
-        });
-        document.addEventListener("keydown", function (e) {
-            if (e.key === "Escape") {
-                navMenus.forEach(function (menu) { menu.open = false; });
-            }
-        });
-    }
 
     // Форма користувача: викладач — лише для ролі «викладач», група — лише для «студент»
     var roleForm = document.querySelector("[data-role-form]");

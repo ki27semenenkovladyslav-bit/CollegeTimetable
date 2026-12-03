@@ -31,24 +31,26 @@
 </form>
 
 <div class="week-nav">
-    <a class="btn btn-sm" asp-action="Index" asp-route-date="@WeekView.Iso(Model.PrevDay)" asp-route-mode="@Model.Mode" asp-route-id="@Model.EntityId">← День</a>
+    <a class="btn btn-sm" asp-action="Index" asp-route-date="@WeekView.Iso(Model.PrevDay)" asp-route-mode="@Model.Mode" asp-route-id="@Model.EntityId"
+       data-nav-prev data-command="Попередній день" title="Попередній день (клавіша ←)"><icon name="chevron-left" />День</a>
     <div class="week-label">
         <strong>@WeekView.DayNames[(int)Model.Date.DayOfWeek], @Model.Date.ToString("dd.MM.yyyy")</strong>
         @if (Model.Week is { } w)
         {
-            <span class="muted">@w.WeekNo-й тиждень семестру · @w.ParityName@(w.IsTeaching ? "" : " · ненавчальний")</span>
+            <span class="muted">@w.WeekNo-й тиждень семестру, @w.ParityName@(w.IsTeaching ? "" : ", ненавчальний")</span>
         }
     </div>
-    <a class="btn btn-sm" asp-action="Index" asp-route-date="@WeekView.Iso(Model.NextDay)" asp-route-mode="@Model.Mode" asp-route-id="@Model.EntityId">День →</a>
+    <a class="btn btn-sm" asp-action="Index" asp-route-date="@WeekView.Iso(Model.NextDay)" asp-route-mode="@Model.Mode" asp-route-id="@Model.EntityId"
+       data-nav-next data-command="Наступний день" title="Наступний день (клавіша →)">День<icon name="chevron-right" /></a>
     @if (Model.Date != Model.Today)
     {
-        <a asp-action="Index" asp-route-mode="@Model.Mode" asp-route-id="@Model.EntityId">Сьогодні</a>
+        <a asp-action="Index" asp-route-mode="@Model.Mode" asp-route-id="@Model.EntityId" data-command="Журнал на сьогодні">Сьогодні</a>
     }
 </div>
 
 @if (Model.Lessons.Count == 0)
 {
-    <p class="muted empty">Занять цього дня немає.</p>
+    <p class="muted empty">Цього дня занять немає. Оберіть іншу дату або перейдіть стрілками ← →.</p>
 }
 else
 {
