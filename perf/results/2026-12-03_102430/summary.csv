@@ -1,0 +1,5 @@
+run_id,query_code,variant,median_ms,min_ms,max_ms,cold_ms,planning_ms,shared_hit,cold_shared_read,temp_written,actual_rows,top_node
+5,q10_partition_pruning,01_heap_seq_scan,33.685,32.221,39.172,35.871,0.37,2838,10213,0,16.00,Aggregate
+5,q10_partition_pruning,02_partition_pruning,22.866,21.139,25.610,23.275,0.413,709,706,0,16.00,Sort
+5,q10_partition_pruning,03_runtime_pruning,17.216,17.009,17.697,29.293,0.983,786,707,0,16.00,Aggregate
+5,q10_partition_pruning,04_prepared_initial_pruning,16.112,15.101,16.902,25.207,0.898,784,706,0,16.00,Aggregate

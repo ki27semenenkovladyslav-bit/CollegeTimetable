@@ -1,0 +1,17 @@
+Sort  (cost=3923.90..3929.10 rows=2080 width=28) (actual time=23.892..23.894 rows=16.00 loops=1)
+  Sort Key: ((date_trunc('week'::text, (o.lesson_date)::timestamp with time zone))::date)
+  Sort Method: quicksort  Memory: 25kB
+  Buffers: shared hit=709
+  ->  HashAggregate  (cost=3772.87..3809.27 rows=2080 width=28) (actual time=23.857..23.867 rows=16.00 loops=1)
+        Group Key: (date_trunc('week'::text, (o.lesson_date)::timestamp with time zone))::date
+        Batches: 1  Memory Usage: 97kB
+        Buffers: shared hit=706
+        ->  Seq Scan on lesson_occurrence_y2025 o  (cost=0.00..2789.12 rows=56214 width=8) (actual time=0.009..18.144 rows=56896.00 loops=1)
+              Filter: ((lesson_date >= '2025-09-01'::date) AND (lesson_date < '2025-12-29'::date))
+              Rows Removed by Filter: 53872
+              Buffers: shared hit=706
+Settings: effective_cache_size = '1GB', random_page_cost = '1.1', search_path = 'timetable, ext, public'
+Planning:
+  Buffers: shared hit=147
+Planning Time: 0.366 ms
+Execution Time: 23.987 ms

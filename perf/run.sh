@@ -3,7 +3,7 @@
 # Лабораторія оптимізації запитів: заміри EXPLAIN (ANALYZE, BUFFERS) до/після.
 # Запуск усередині контейнера: bash /perf/run.sh        (з хоста: .\scripts\perf-run.ps1)
 #   RUNS=5   — кількість "теплих" повторів кожного варіанта (у звіті — медіана)
-#   ONLY=q2  — лише запити, назва каталогу яких починається з префікса (кілька — через кому: ONLY=q7,q8)
+#   ONLY=q2  — лише вказані запити: номер (q2) або назва каталогу; кілька — через кому (ONLY=q7,q8)
 #
 # perf/queries/<qN_назва>/
 #   NN_slug.sql         — варіант запиту (лише SELECT; параметри — змінні psql з params.psql)
@@ -88,7 +88,8 @@ for qdir in "$PERF"/queries/*/; do
   if [[ -n "$ONLY" ]]; then
     match=0
     IFS=',' read -ra prefixes <<< "$ONLY"
-    for prefix in "${prefixes[@]}"; do [[ "$q" == "$prefix"* ]] && match=1; done
+    # номер запиту (q1 — лише q1_…, не q10_…) або повна назва каталогу
+    for prefix in "${prefixes[@]}"; do [[ "$q" == "$prefix" || "$q" == "${prefix}_"* ]] && match=1; done
     [[ $match -eq 0 ]] && continue
   fi
   echo ">>> $q"

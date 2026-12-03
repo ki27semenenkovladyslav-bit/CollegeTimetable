@@ -109,6 +109,7 @@ public sealed class CabinetController(IUnitOfWork uow) : AppController(uow)
                 MeTeacherId = me?.Id
             },
             Load = load.FirstOrDefault(l => l.AcademicYearId == yearId),
+            EditFrom = await Uow.Cabinet.EditFromAsync(),
             AcademicYear = semester?.AcademicYear,
             Workload = await Uow.Cabinet.WorkloadAsync(yearId)
         });
@@ -131,7 +132,7 @@ public sealed class CabinetController(IUnitOfWork uow) : AppController(uow)
             var changed = await Uow.Cabinet.SetOwnStatusAsync(lessonId, status);
             if (changed == 0)
             {
-                TempData.Error("Це заняття не ваше або його вже передано на заміну — змінити статус не можна.",
+                TempData.Error("Це заняття не ваше, передане на заміну або журнал за цю дату вже закрито — змінити статус не можна.",
                                "RLS · p_occurrence_teacher_own (0 рядків)");
             }
             else
@@ -289,5 +290,31 @@ public sealed class UsersController(IUnitOfWork uow) : AppController(uow)
         form.Teachers = teachers;
         form.Groups = groups;
         return form;
+    }
+}
+
+/// <summary>«Історія змін»: аудит навантаження, розкладу й журналу (тригери SECURITY DEFINER → change_log).</summary>
+[Authorize(Policy = Policies.Admin)]
+public sealed class HistoryController(IUnitOfWork uow) : AppController(uow)
+{
+    private const int PageSize = 50;
+
+    public async Task<IActionResult> Index(string? table, string? op, string? user, bool app = true, long? before = null)
+    {
+        var filter = new ChangeLogFilter(
+            HistoryPageModel.Tables.Any(t => t.Value == table) ? table : null,
+            HistoryPageModel.Operations.Any(o => o.Value == op) ? op : null,
+            string.IsNullOrWhiteSpace(user) ? null : user.Trim(),
+            app);
+        // На одну більше, ніж показуємо, — щоб знати, чи є старіші записи
+        var rows = await Uow.History.PageAsync(filter, before, PageSize + 1);
+        return View(new HistoryPageModel
+        {
+            Rows = rows.Take(PageSize).ToList(),
+            Users = await Uow.History.UsersAsync(),
+            Filter = filter,
+            Before = before,
+            NextBefore = rows.Count > PageSize ? rows[PageSize - 1].Id : null
+        });
     }
 }

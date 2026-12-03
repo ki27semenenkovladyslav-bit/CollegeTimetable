@@ -42,18 +42,41 @@
                         <a asp-controller="Workload" asp-action="Teachers" class="@Active("Workload", "Teachers")">Норми викладачів</a>
                         @if (role == AppRole.Admin)
                         {
-                            <a asp-controller="Teachers" asp-action="Index" class="@Active("Teachers")">Викладачі</a>
-                            <a asp-controller="Groups" asp-action="Index" class="@Active("Groups")">Групи</a>
-                            <a asp-controller="Classrooms" asp-action="Index" class="@Active("Classrooms")">Аудиторії</a>
-                            <a asp-controller="Disciplines" asp-action="Index" class="@Active("Disciplines")">Дисципліни</a>
-                            <a asp-controller="Analysis" asp-action="Index" class="@Active("Analysis")">Аналіз запитів</a>
-                            <a asp-controller="Users" asp-action="Index" class="@Active("Users")">Користувачі</a>
+                            var referenceActive = new[] { "Teachers", "Groups", "Classrooms", "Disciplines" }
+                                .Any(c => string.Equals(controller, c, StringComparison.OrdinalIgnoreCase));
+                            @* Довідники — один випадний список (details/summary: працює й без JavaScript) *@
+                            <details class="nav-menu" data-nav-menu>
+                                <summary class="@(referenceActive ? "active" : "")">Довідники</summary>
+                                <div class="nav-menu-list">
+                                    <a asp-controller="Teachers" asp-action="Index" class="@Active("Teachers")">Викладачі</a>
+                                    <a asp-controller="Groups" asp-action="Index" class="@Active("Groups")">Групи</a>
+                                    <a asp-controller="Classrooms" asp-action="Index" class="@Active("Classrooms")">Аудиторії</a>
+                                    <a asp-controller="Disciplines" asp-action="Index" class="@Active("Disciplines")">Дисципліни</a>
+                                </div>
+                            </details>
+                            var adminActive = new[] { "Users", "History", "Analysis" }
+                                .Any(c => string.Equals(controller, c, StringComparison.OrdinalIgnoreCase));
+                            <details class="nav-menu" data-nav-menu>
+                                <summary class="@(adminActive ? "active" : "")">Адміністрування</summary>
+                                <div class="nav-menu-list">
+                                    <a asp-controller="Users" asp-action="Index" class="@Active("Users")">Користувачі</a>
+                                    <a asp-controller="History" asp-action="Index" class="@Active("History")">Історія змін</a>
+                                    <a asp-controller="Analysis" asp-action="Index" class="@Active("Analysis")">Аналіз запитів</a>
+                                </div>
+                            </details>
                         }
                         break;
                 }
             </nav>
             <div class="user">
-                <span>@User.DisplayName() · <span class="role-tag">@role.ToDisplayName()</span></span>
+                @if (string.Equals(User.DisplayName(), role.ToDisplayName(), StringComparison.CurrentCultureIgnoreCase))
+                {
+                    <span class="role-tag">@User.DisplayName()</span>
+                }
+                else
+                {
+                    <span>@User.DisplayName() · <span class="role-tag">@role.ToDisplayName()</span></span>
+                }
                 <form asp-controller="Account" asp-action="Logout" method="post">
                     <button type="submit" class="btn-link">Вийти</button>
                 </form>

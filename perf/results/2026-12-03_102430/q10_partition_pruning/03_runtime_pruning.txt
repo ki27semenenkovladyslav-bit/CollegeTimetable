@@ -1,0 +1,61 @@
+Finalize GroupAggregate  (cost=23106.80..23843.94 rows=2015 width=28) (actual time=13.960..16.127 rows=16.00 loops=1)
+  Group Key: ((date_trunc('week'::text, (o.lesson_date)::timestamp with time zone))::date)
+  Buffers: shared hit=786
+  InitPlan 1
+    ->  Seq Scan on semester s  (cost=0.00..1.39 rows=4 width=4) (actual time=0.013..0.013 rows=1.00 loops=1)
+          Filter: (('2025-09-01'::date >= starts_on) AND ('2025-09-01'::date <= ends_on))
+          Rows Removed by Filter: 25
+          Buffers: shared hit=1
+  InitPlan 2
+    ->  Seq Scan on semester s_1  (cost=0.00..1.39 rows=4 width=4) (actual time=0.004..0.005 rows=1.00 loops=1)
+          Filter: (('2025-09-01'::date >= starts_on) AND ('2025-09-01'::date <= ends_on))
+          Rows Removed by Filter: 25
+          Buffers: shared hit=1
+  ->  Gather Merge  (cost=23104.02..23757.54 rows=4836 width=28) (actual time=13.544..16.113 rows=43.00 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=786
+        ->  Partial GroupAggregate  (cost=22104.00..22199.32 rows=2015 width=28) (actual time=8.410..10.129 rows=14.33 loops=3)
+              Group Key: ((date_trunc('week'::text, (o.lesson_date)::timestamp with time zone))::date)
+              Buffers: shared hit=784
+              ->  Sort  (cost=22104.00..22111.50 rows=3003 width=8) (actual time=8.234..8.739 rows=18965.33 loops=3)
+                    Sort Key: ((date_trunc('week'::text, (o.lesson_date)::timestamp with time zone))::date)
+                    Sort Method: quicksort  Memory: 1368kB
+                    Buffers: shared hit=784
+                    Worker 0:  Sort Method: quicksort  Memory: 754kB
+                    Worker 1:  Sort Method: quicksort  Memory: 749kB
+                    ->  Parallel Append  (cost=0.00..21930.54 rows=3003 width=8) (actual time=0.009..6.483 rows=18965.33 loops=3)
+                          Buffers: shared hit=706
+                          ->  Parallel Seq Scan on lesson_occurrence_y2014 o_1  (cost=0.00..1685.81 rows=326 width=8) (never executed)
+                                Filter: ((lesson_date >= (InitPlan 1).col1) AND (lesson_date <= (InitPlan 2).col1))
+                          ->  Parallel Seq Scan on lesson_occurrence_y2015 o_2  (cost=0.00..1685.81 rows=326 width=8) (never executed)
+                                Filter: ((lesson_date >= (InitPlan 1).col1) AND (lesson_date <= (InitPlan 2).col1))
+                          ->  Parallel Seq Scan on lesson_occurrence_y2016 o_3  (cost=0.00..1685.81 rows=326 width=8) (never executed)
+                                Filter: ((lesson_date >= (InitPlan 1).col1) AND (lesson_date <= (InitPlan 2).col1))
+                          ->  Parallel Seq Scan on lesson_occurrence_y2017 o_4  (cost=0.00..1685.81 rows=326 width=8) (never executed)
+                                Filter: ((lesson_date >= (InitPlan 1).col1) AND (lesson_date <= (InitPlan 2).col1))
+                          ->  Parallel Seq Scan on lesson_occurrence_y2018 o_5  (cost=0.00..1685.81 rows=326 width=8) (never executed)
+                                Filter: ((lesson_date >= (InitPlan 1).col1) AND (lesson_date <= (InitPlan 2).col1))
+                          ->  Parallel Seq Scan on lesson_occurrence_y2019 o_6  (cost=0.00..1685.81 rows=326 width=8) (never executed)
+                                Filter: ((lesson_date >= (InitPlan 1).col1) AND (lesson_date <= (InitPlan 2).col1))
+                          ->  Parallel Seq Scan on lesson_occurrence_y2020 o_7  (cost=0.00..1685.81 rows=326 width=8) (never executed)
+                                Filter: ((lesson_date >= (InitPlan 1).col1) AND (lesson_date <= (InitPlan 2).col1))
+                          ->  Parallel Seq Scan on lesson_occurrence_y2021 o_8  (cost=0.00..1685.81 rows=326 width=8) (never executed)
+                                Filter: ((lesson_date >= (InitPlan 1).col1) AND (lesson_date <= (InitPlan 2).col1))
+                          ->  Parallel Seq Scan on lesson_occurrence_y2022 o_9  (cost=0.00..1685.81 rows=326 width=8) (never executed)
+                                Filter: ((lesson_date >= (InitPlan 1).col1) AND (lesson_date <= (InitPlan 2).col1))
+                          ->  Parallel Seq Scan on lesson_occurrence_y2023 o_10  (cost=0.00..1685.81 rows=326 width=8) (never executed)
+                                Filter: ((lesson_date >= (InitPlan 1).col1) AND (lesson_date <= (InitPlan 2).col1))
+                          ->  Parallel Seq Scan on lesson_occurrence_y2024 o_11  (cost=0.00..1685.81 rows=326 width=8) (never executed)
+                                Filter: ((lesson_date >= (InitPlan 1).col1) AND (lesson_date <= (InitPlan 2).col1))
+                          ->  Parallel Seq Scan on lesson_occurrence_y2025 o_12  (cost=0.00..1685.81 rows=326 width=8) (actual time=0.007..5.622 rows=18965.33 loops=3)
+                                Filter: ((lesson_date >= (InitPlan 1).col1) AND (lesson_date <= (InitPlan 2).col1))
+                                Rows Removed by Filter: 17957
+                                Buffers: shared hit=706
+                          ->  Parallel Seq Scan on lesson_occurrence_y2026 o_13  (cost=0.00..1685.81 rows=326 width=8) (never executed)
+                                Filter: ((lesson_date >= (InitPlan 1).col1) AND (lesson_date <= (InitPlan 2).col1))
+Settings: effective_cache_size = '1GB', random_page_cost = '1.1', search_path = 'timetable, ext, public'
+Planning:
+  Buffers: shared hit=411
+Planning Time: 1.015 ms
+Execution Time: 16.408 ms

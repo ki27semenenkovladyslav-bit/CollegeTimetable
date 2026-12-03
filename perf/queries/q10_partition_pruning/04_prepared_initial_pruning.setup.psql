@@ -1,0 +1,13 @@
+-- Підготовлений запит із параметрами $1, $2 і примусово загальним (generic) планом — так працюють
+-- драйвери з автоматичною підготовкою запитів (Npgsql Max Auto Prepare, JDBC prepareThreshold).
+SET plan_cache_mode = force_generic_plan;
+PREPARE q10_stats(date, date) AS
+SELECT date_trunc('week', o.lesson_date)::date                AS week,
+       count(*) FILTER (WHERE o.status = 'conducted')          AS conducted,
+       count(*) FILTER (WHERE o.status = 'replaced')           AS replaced,
+       count(*) FILTER (WHERE o.status = 'cancelled')          AS cancelled
+FROM perf.lesson_occurrence_part o
+WHERE o.lesson_date >= $1
+  AND o.lesson_date <  $2
+GROUP BY 1
+ORDER BY 1;

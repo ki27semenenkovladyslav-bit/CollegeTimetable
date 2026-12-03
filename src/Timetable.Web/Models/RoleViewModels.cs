@@ -48,9 +48,18 @@ public sealed class CabinetPageModel
     public IReadOnlyList<MyWorkloadRow> Workload { get; init; } = [];
     public string? AcademicYear { get; init; }
 
-    /// <summary>Власне заняття, статус якого викладач може змінити (не заміна і не передане на заміну).</summary>
-    public bool CanMark(LessonView lesson) =>
+    /// <summary>Найраніша дата, за яку журнал ще відкритий для викладача (null — без обмеження).</summary>
+    public DateOnly? EditFrom { get; init; }
+
+    /// <summary>Власне заняття (не заміна і не передане на заміну).</summary>
+    public bool IsOwn(LessonView lesson) =>
         Teacher is not null && lesson.TeacherId == Teacher.Id && lesson.Status != LessonStatuses.Replaced;
+
+    /// <summary>Журнал за дату заняття закрито (старше за вікно policy.journal_edit_days).</summary>
+    public bool IsClosed(LessonView lesson) => EditFrom is { } from && lesson.LessonDate < from;
+
+    /// <summary>Статус можна змінити: власне заняття у відкритому вікні журналу (те саме перевіряє RLS).</summary>
+    public bool CanMark(LessonView lesson) => IsOwn(lesson) && !IsClosed(lesson);
 }
 
 public sealed class StudentPageModel
@@ -127,4 +136,21 @@ public sealed class UserForm
         Id = a.Id, Login = a.Login, DisplayName = a.DisplayName, Role = a.AppRole,
         TeacherId = a.TeacherId, GroupId = a.GroupId, IsSelf = isSelf
     };
+}
+
+public sealed class HistoryPageModel
+{
+    public IReadOnlyList<ChangeLogRow> Rows { get; init; } = [];
+    public IReadOnlyList<string> Users { get; init; } = [];
+    public ChangeLogFilter Filter { get; init; } = new(null, null, null, true);
+    public long? Before { get; init; }
+
+    /// <summary>id останнього рядка сторінки — межа для «Старіші» (null — далі записів немає).</summary>
+    public long? NextBefore { get; init; }
+
+    public static readonly IReadOnlyList<(string Value, string Title)> Tables =
+        [("lesson_occurrence", "Журнал занять"), ("schedule_slot", "Розклад"), ("workload_assignment", "Навантаження")];
+
+    public static readonly IReadOnlyList<(string Value, string Title)> Operations =
+        [("INSERT", "додано"), ("UPDATE", "змінено"), ("DELETE", "видалено")];
 }

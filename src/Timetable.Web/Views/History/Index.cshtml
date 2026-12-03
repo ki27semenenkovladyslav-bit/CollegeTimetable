@@ -1,0 +1,89 @@
+@model HistoryPageModel
+@{
+    ViewData["Title"] = "Історія змін";
+    var f = Model.Filter;
+}
+<div class="page-head">
+    <div>
+        <h1>Історія змін</h1>
+        <p class="subtitle">Аудит навантаження, розкладу й журналу занять: statement-level тригери з transition tables пишуть
+            кожну зміну в <code>change_log</code> (хто, коли, стара й нова версія рядка) — підробити записи напряму не може жодна роль.</p>
+    </div>
+</div>
+
+<form method="get" class="toolbar">
+    <div>
+        <label for="table">Розділ</label>
+        <select id="table" name="table" onchange="this.form.submit()">
+            <option value="">усі</option>
+            @foreach (var (value, title) in HistoryPageModel.Tables) { <option value="@value" selected="@(value == f.Table)">@title</option> }
+        </select>
+    </div>
+    <div>
+        <label for="op">Дія</label>
+        <select id="op" name="op" onchange="this.form.submit()">
+            <option value="">усі</option>
+            @foreach (var (value, title) in HistoryPageModel.Operations) { <option value="@value" selected="@(value == f.Operation)">@title</option> }
+        </select>
+    </div>
+    <div>
+        <label for="user">Користувач</label>
+        <select id="user" name="user" onchange="this.form.submit()">
+            <option value="">усі</option>
+            @foreach (var u in Model.Users) { <option value="@u" selected="@(u == f.User)">@u</option> }
+        </select>
+    </div>
+    <div>
+        <input type="hidden" name="app" value="false" />
+        <label class="check"><input type="checkbox" name="app" value="true" checked="@f.AppOnly" onchange="this.form.submit()" /> лише з вебзастосунку</label>
+    </div>
+</form>
+
+@if (Model.Rows.Count == 0)
+{
+    <p class="muted empty">Записів немає@(Model.Before is null ? "" : " — це найстаріші зміни").</p>
+}
+else
+{
+    <div class="table-wrap">
+    <table>
+        <thead><tr><th>Коли</th><th>Хто</th><th>Розділ</th><th>Дія</th><th>Що</th><th>Зміни</th></tr></thead>
+        <tbody>
+        @foreach (var r in Model.Rows)
+        {
+            <tr>
+                <td class="nowrap small">@r.ChangedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</td>
+                <td class="nowrap">
+                    @if (r.AppUser is not null) { <span class="mono">@r.AppUser</span> }
+                    else { <span class="muted" title="Зміна поза вебзастосунком (скрипт, psql)">@r.DbUser</span> }
+                </td>
+                <td class="nowrap">@r.TableTitle</td>
+                <td class="nowrap">
+                    @switch (r.Operation)
+                    {
+                        case "INSERT": <span class="badge badge-ok">@r.OperationName</span> break;
+                        case "DELETE": <span class="badge badge-danger">@r.OperationName</span> break;
+                        default: <span class="badge badge-accent">@r.OperationName</span> break;
+                    }
+                </td>
+                <td>@(r.Subject ?? $"#{r.RowId}")</td>
+                <td class="mono small change-details">@r.Details</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+    </div>
+}
+
+<div class="pager">
+    @if (Model.Before is not null)
+    {
+        <a asp-action="Index" asp-route-table="@f.Table" asp-route-op="@f.Operation" asp-route-user="@f.User" asp-route-app="@f.AppOnly">← Найновіші</a>
+    }
+    @if (Model.NextBefore is { } next)
+    {
+        <a asp-action="Index" asp-route-table="@f.Table" asp-route-op="@f.Operation" asp-route-user="@f.User" asp-route-app="@f.AppOnly" asp-route-before="@next">Старіші →</a>
+    }
+</div>
+<p class="hint">Сторінки — keyset-пагінацією за id (<code>id &lt; …</code>), а не OFFSET: кожна наступна сторінка читає лише свої
+    50 записів (лабораторія, Q4). Опис запису — представлення <code>v_change_log</code>, різниця версій — <code>fn_jsonb_diff</code>.</p>

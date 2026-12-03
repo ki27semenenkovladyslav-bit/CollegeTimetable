@@ -29,20 +29,23 @@ CREATE TABLE policy (
     max_rate           numeric(3,2) NOT NULL DEFAULT 1.50,
     hours_per_pair     smallint     NOT NULL DEFAULT 2,
     max_pairs_per_day  smallint     NOT NULL DEFAULT 5,
+    journal_edit_days  smallint              DEFAULT 14,
     hard_limit_hours   integer      GENERATED ALWAYS AS ((hours_per_rate * max_rate)::integer) STORED,
     CONSTRAINT pk_policy PRIMARY KEY (id),
     CONSTRAINT ck_policy_single_row     CHECK (id),
     CONSTRAINT ck_policy_hours_per_rate CHECK (hours_per_rate BETWEEN 1 AND 2000),
     CONSTRAINT ck_policy_max_rate       CHECK (max_rate BETWEEN 1 AND 2),
     CONSTRAINT ck_policy_hours_per_pair CHECK (hours_per_pair BETWEEN 1 AND 4),
-    CONSTRAINT ck_policy_max_pairs      CHECK (max_pairs_per_day BETWEEN 1 AND 8)
+    CONSTRAINT ck_policy_max_pairs      CHECK (max_pairs_per_day BETWEEN 1 AND 8),
+    CONSTRAINT ck_policy_journal_days   CHECK (journal_edit_days BETWEEN 0 AND 365)
 );
-COMMENT ON TABLE  policy IS 'Політика: норма годин на ставку, граничне навантаження, тривалість пари, ліміт пар на день';
+COMMENT ON TABLE  policy IS 'Політика: норма годин на ставку, граничне навантаження, тривалість пари, ліміт пар на день, вікно журналу';
 COMMENT ON COLUMN policy.hours_per_rate    IS 'Норма навчальних годин на 1,0 ставки на рік';
 COMMENT ON COLUMN policy.max_rate          IS 'Граничне навантаження у ставках (жорстка заборона понад нього)';
 COMMENT ON COLUMN policy.hours_per_pair    IS 'Академічних годин в одній парі';
 COMMENT ON COLUMN policy.max_pairs_per_day IS 'Максимум пар на день для студента групи';
 COMMENT ON COLUMN policy.hard_limit_hours  IS 'Граничне річне навантаження, год (обчислюється)';
+COMMENT ON COLUMN policy.journal_edit_days IS 'Скільки днів після заняття викладач може змінювати його статус у журналі (NULL — без обмеження; диспетчера не обмежує)';
 
 INSERT INTO policy DEFAULT VALUES;
 

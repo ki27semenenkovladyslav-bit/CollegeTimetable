@@ -1,0 +1,33 @@
+Finalize GroupAggregate  (cost=20778.33..21446.05 rows=2080 width=28) (actual time=37.159..40.764 rows=16.00 loops=1)
+  Group Key: ((date_trunc('week'::text, (lesson_date)::timestamp with time zone))::date)
+  Buffers: shared hit=3402 read=6829
+  I/O Timings: shared read=2.981
+  ->  Gather Merge  (cost=20778.33..21359.73 rows=4992 width=28) (actual time=37.154..40.754 rows=48.00 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=3402 read=6829
+        I/O Timings: shared read=2.981
+        ->  Sort  (cost=19778.31..19783.51 rows=2080 width=28) (actual time=34.051..34.057 rows=16.00 loops=3)
+              Sort Key: ((date_trunc('week'::text, (lesson_date)::timestamp with time zone))::date)
+              Sort Method: quicksort  Memory: 25kB
+              Buffers: shared hit=3402 read=6829
+              I/O Timings: shared read=2.981
+              Worker 0:  Sort Method: quicksort  Memory: 25kB
+              Worker 1:  Sort Method: quicksort  Memory: 25kB
+              ->  Partial HashAggregate  (cost=19627.28..19663.67 rows=2080 width=28) (actual time=34.016..34.030 rows=16.00 loops=3)
+                    Group Key: (date_trunc('week'::text, (lesson_date)::timestamp with time zone))::date
+                    Batches: 1  Memory Usage: 97kB
+                    Buffers: shared hit=3384 read=6829
+                    I/O Timings: shared read=2.981
+                    Worker 0:  Batches: 1  Memory Usage: 97kB
+                    Worker 1:  Batches: 1  Memory Usage: 97kB
+                    ->  Parallel Seq Scan on lesson_occurrence o  (cost=0.00..19337.21 rows=16575 width=8) (actual time=24.536..31.637 rows=18965.33 loops=3)
+                          Filter: ((lesson_date >= '2025-09-01'::date) AND (lesson_date < '2025-12-29'::date))
+                          Rows Removed by Filter: 461029
+                          Buffers: shared hit=3384 read=6829
+                          I/O Timings: shared read=2.981
+Settings: effective_cache_size = '1GB', random_page_cost = '1.1', search_path = 'timetable, ext, public'
+Planning:
+  Buffers: shared hit=135
+Planning Time: 0.309 ms
+Execution Time: 40.900 ms

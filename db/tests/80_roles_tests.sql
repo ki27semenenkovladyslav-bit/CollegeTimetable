@@ -151,7 +151,12 @@ CALL test.expect_error('Ролі', 'tt_teacher не редагує сітку р
        END $d$$q$,
     '42501');
 
--- Викладач: RLS журналу — лише власні заняття, лише «проведено» / «скасовано»
+-- Викладач: RLS журналу — лише власні заняття, лише «проведено» / «скасовано».
+-- Фікстура — 2020 рік, тож для перевірки цих правил вікно журналу знімаємо (NULL = без обмеження);
+-- саме вікно (policy.journal_edit_days) перевіряється окремо нижче.
+CALL test.expect_ok('Ролі', 'Вікно журналу: без обмеження на час перевірок 2020 року',
+    $q$UPDATE policy SET journal_edit_days = NULL$q$);
+
 CALL test.expect_rows('Ролі', 'RLS: викладач позначає ВЛАСНЕ заняття проведеним',
     'tt_teacher', 'test.teacher',
     $q$UPDATE lesson_occurrence SET status = 'conducted'
@@ -220,6 +225,56 @@ SELECT test.check('Ролі', 'fn_app_session не повертає заблок
 
 CALL test.expect_ok('Ролі', 'Розблокування',
     $q$UPDATE app_user SET is_active = true WHERE login = 'test.teacher'$q$);
+
+-- Історія змін (v_change_log): людиночитаний опис і різниця версій
+SELECT test.check('Історія', 'fn_jsonb_diff: лише змінені поля, «поле: було → стало»',
+    fn_jsonb_diff('{"a": 1, "b": "x", "c": null}', '{"a": 1, "b": "y", "d": 2}') = 'b: x → y; d: ∅ → 2');
+
+SELECT test.check('Історія', 'v_change_log: зміна статусу викладачем — хто, предмет і різниця',
+    EXISTS (SELECT 1 FROM v_change_log
+            WHERE app_user = 'test.teacher' AND table_title = 'Журнал занять' AND operation_name = 'змінено'
+              AND subject LIKE '14.09.2020 · 1-а пара · 1КІ1 · %' AND details LIKE '%status: planned → conducted%'));
+
+SELECT test.check('Історія', 'v_change_log: закріплення навантаження описано викладачем і дисципліною',
+    EXISTS (SELECT 1 FROM v_change_log
+            WHERE table_name = 'workload_assignment' AND operation = 'INSERT' AND subject LIKE '% · Математика · %'));
+
+CALL test.expect_error('Історія', 'Історію змін не читають викладач і студент',
+    $q$DO $d$ BEGIN
+           SET LOCAL ROLE tt_teacher;
+           PERFORM * FROM v_change_log;
+       END $d$$q$,
+    '42501');
+
+-- Вікно журналу: викладач не змінює статус занять, старших за policy.journal_edit_days днів
+CALL test.expect_ok('Ролі', 'Вікно журналу: 14 днів',
+    $q$UPDATE policy SET journal_edit_days = 14$q$);
+
+SELECT test.check('Ролі', 'fn_journal_edit_from() = сьогодні − 14 днів (викладач не читає policy, функція SECURITY DEFINER)',
+    test.as_role('tt_teacher', 'test.teacher', $q$SELECT fn_journal_edit_from() = current_date - 14$q$));
+
+CALL test.expect_rows('Ролі', 'Вікно журналу: власне заняття, старше за 14 днів, викладачеві не змінити (0 рядків)',
+    'tt_teacher', 'test.teacher',
+    $q$UPDATE lesson_occurrence SET status = 'cancelled'
+       WHERE slot_id = test.id('SL_DB_LEC') AND lesson_date = DATE '2020-10-12'$q$,
+    0);
+
+CALL test.expect_rows('Ролі', 'Вікно журналу: майбутнє власне заняття скасувати можна',
+    'tt_teacher', 'test.teacher',
+    $q$UPDATE lesson_occurrence SET status = 'cancelled'
+       WHERE slot_id = test.id('SL_G9')
+         AND lesson_date = (SELECT max(lesson_date) FROM lesson_occurrence WHERE slot_id = test.id('SL_G9'))$q$,
+    1);
+
+CALL test.expect_rows('Ролі', 'Вікно журналу не обмежує диспетчера',
+    'tt_dispatcher', 'test.dispatcher',
+    $q$UPDATE lesson_occurrence SET status = 'conducted'
+       WHERE slot_id = test.id('SL_DB_LEC') AND lesson_date = DATE '2020-10-12'$q$,
+    1);
+
+CALL test.expect_error('Ролі', 'Вікно журналу — від 0 до 365 днів (CHECK)',
+    $q$UPDATE policy SET journal_edit_days = 400$q$,
+    '23514', 'ck_policy_journal_days');
 
 -- Диспетчер: усі рядки журналу; облікових записів не бачить
 CALL test.expect_rows('Ролі', 'RLS: диспетчер скасовує будь-яке заняття',

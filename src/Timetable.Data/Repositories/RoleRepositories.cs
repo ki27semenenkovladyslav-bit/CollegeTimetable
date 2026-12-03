@@ -205,6 +205,10 @@ public sealed class CabinetRepository(UnitOfWork uow) : RepositoryBase(uow)
             ORDER BY lesson_date, pair_no
             """, new { from, to, semesterId }, ct);
 
+    /// <summary>Найраніша дата заняття, статус якого ще можна змінити (вікно журналу; null — без обмеження).</summary>
+    public Task<DateOnly?> EditFromAsync(CancellationToken ct = default) =>
+        QuerySingleOrDefaultAsync<DateOnly?>("SELECT fn_journal_edit_from()", ct: ct);
+
     /// <summary>
     /// Статус власного заняття. Політика RLS пропускає лише власні заняття (чуже → 0 рядків)
     /// і лише «проведено» / «скасовано» (інакше 42501).
@@ -244,4 +248,29 @@ public sealed class StudentRepository(UnitOfWork uow) : RepositoryBase(uow)
             WHERE group_id = (SELECT fn_app_group_id()) AND semester_id = @semesterId
             ORDER BY discipline, lesson_type_id, subgroup_no NULLS FIRST
             """, new { semesterId }, ct);
+}
+
+/// <summary>«Історія змін» (адміністратор): аудит change_log через v_change_log, keyset-пагінація за id.</summary>
+public sealed class HistoryRepository(UnitOfWork uow) : RepositoryBase(uow)
+{
+    /// <summary>
+    /// Сторінка історії, новіші — першими. Keyset (id &lt; @before) замість OFFSET: зворотне читання
+    /// первинного ключа зупиняється після @limit рядків, скільки б записів не було раніше (perf: Q4).
+    /// </summary>
+    public Task<IReadOnlyList<ChangeLogRow>> PageAsync(ChangeLogFilter f, long? before, int limit, CancellationToken ct = default) =>
+        QueryAsync<ChangeLogRow>("""
+            SELECT id, changed_at, db_user, app_user, table_name, table_title, operation, operation_name,
+                   row_id, subject, details
+            FROM v_change_log
+            WHERE (@Table::text IS NULL OR table_name = @Table)
+              AND (@Operation::text IS NULL OR operation = @Operation)
+              AND (@User::text IS NULL OR app_user = @User)
+              AND (NOT @AppOnly OR app_user IS NOT NULL)
+              AND (@before::bigint IS NULL OR id < @before)
+            ORDER BY id DESC
+            LIMIT @limit
+            """, new { f.Table, f.Operation, f.User, f.AppOnly, before, limit }, ct);
+
+    public Task<IReadOnlyList<string>> UsersAsync(CancellationToken ct = default) =>
+        QueryAsync<string>("SELECT DISTINCT app_user FROM change_log WHERE app_user IS NOT NULL ORDER BY 1", ct: ct);
 }

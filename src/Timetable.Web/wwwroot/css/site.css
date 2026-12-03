@@ -195,6 +195,21 @@ details.sql pre { background: var(--surface); border: 1px solid var(--border); b
 .login .field { margin-bottom: 14px; }
 .login input { width: 100%; }
 
+/* Випадне меню навігації (довідники адміністратора) */
+.nav-menu { position: relative; }
+.nav-menu summary { list-style: none; cursor: pointer; color: var(--muted); padding: 15px 0 14px; border-bottom: 2px solid transparent; white-space: nowrap; }
+.nav-menu summary::-webkit-details-marker { display: none; }
+.nav-menu summary::after { content: ""; display: inline-block; margin-left: 6px; vertical-align: 2px; border: 4px solid transparent; border-top-color: currentColor; border-bottom: 0; }
+.nav-menu summary:hover, .nav-menu[open] summary { color: var(--text); }
+.nav-menu summary.active { color: var(--text); border-bottom-color: var(--text); }
+.nav-menu-list {
+    position: absolute; top: 100%; left: -14px; z-index: 20; min-width: 180px; padding: 6px 0;
+    display: flex; flex-direction: column; background: var(--bg); border: 1px solid var(--border-strong); border-radius: var(--radius);
+}
+.nav .nav-menu-list a { padding: 7px 14px; color: var(--text); border-bottom: 0; }
+.nav .nav-menu-list a:hover { background: var(--surface); }
+.nav .nav-menu-list a.active { font-weight: 600; }
+
 /* Роль у шапці */
 .role-tag { color: var(--text); }
 
@@ -241,6 +256,8 @@ details.replace summary::-webkit-details-marker { display: none; }
 .secret { margin-top: 6px !important; }
 .secret code { font-size: 0.95rem; padding: 1px 6px; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; user-select: all; }
 tfoot td { font-weight: 600; border-bottom: 0; }
+.change-details { word-break: break-word; min-width: 260px; }
+.replace-all { margin-left: 2px; white-space: nowrap; }
 [hidden] { display: none !important; }
 
 @media (max-width: 760px) {

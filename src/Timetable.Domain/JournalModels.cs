@@ -129,3 +129,22 @@ public sealed class GroupDisciplineRow
     public string Teacher { get; init; } = "";
     public string TeacherFullName { get; init; } = "";
 }
+
+/// <summary>Запис аудиту (v_change_log): хто, коли, що і як змінено.</summary>
+public sealed class ChangeLogRow
+{
+    public long Id { get; init; }
+    public DateTime ChangedAt { get; init; }
+    public string DbUser { get; init; } = "";
+    public string? AppUser { get; init; }
+    public string TableName { get; init; } = "";
+    public string TableTitle { get; init; } = "";
+    public string Operation { get; init; } = "";
+    public string OperationName { get; init; } = "";
+    public long RowId { get; init; }
+    public string? Subject { get; init; }
+    public string? Details { get; init; }
+}
+
+/// <summary>Фільтри сторінки «Історія змін».</summary>
+public sealed record ChangeLogFilter(string? Table, string? Operation, string? User, bool AppOnly);

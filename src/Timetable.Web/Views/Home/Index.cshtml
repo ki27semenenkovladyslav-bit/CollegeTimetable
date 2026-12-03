@@ -34,6 +34,7 @@
     @if (Model.IsAdmin)
     {
         <a asp-controller="Users" asp-action="Index">Користувачі<span>Облікові записи п'яти ролей: прив'язка до викладача чи групи, блокування, паролі</span></a>
+        <a asp-controller="History" asp-action="Index">Історія змін<span>Аудит навантаження, розкладу й журналу: хто, коли і що змінив</span></a>
         <a asp-controller="Analysis" asp-action="Index">Аналіз запитів<span>Плани EXPLAIN (ANALYZE, BUFFERS) до і після оптимізації</span></a>
     }
 </div>

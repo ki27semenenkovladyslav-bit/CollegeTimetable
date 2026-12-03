@@ -141,7 +141,8 @@ TO PUBLIC;
 --   • читання — усім, хто має право SELECT (колонки обмежено вище);
 --   • диспетчер і адміністратор — усі рядки;
 --   • викладач — UPDATE лише ВЛАСНИХ занять (слот розкладу з його teacher_id), окрім уже
---     переданих на заміну, і лише на «проведено» / «скасовано».
+--     переданих на заміну, не старших за policy.journal_edit_days днів (журнал за давніший період
+--     «закрито»), і лише на «проведено» / «скасовано».
 -- Порушення WITH CHECK → 42501 «new row violates row-level security policy»;
 -- чуже заняття для викладача просто «не існує» (UPDATE 0 рядків).
 -- ---------------------------------------------------------------------
@@ -159,6 +160,7 @@ CREATE POLICY p_occurrence_staff ON timetable.lesson_occurrence
 CREATE POLICY p_occurrence_teacher_own ON timetable.lesson_occurrence
     FOR UPDATE TO tt_teacher
     USING (status <> 'replaced'
+           AND lesson_date >= coalesce((SELECT timetable.fn_journal_edit_from()), '-infinity'::date)
            AND EXISTS (SELECT 1 FROM timetable.schedule_slot s
                        WHERE s.id = slot_id AND s.teacher_id = (SELECT timetable.fn_app_teacher_id())))
     WITH CHECK (status IN ('conducted', 'cancelled')

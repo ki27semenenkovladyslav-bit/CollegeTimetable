@@ -45,7 +45,22 @@
         reload();
     }
 
-    // Журнал: хто може замінити викладача (fn_substitute_candidates) — завантажується при відкритті
+    // Журнал: хто може замінити викладача (fn_substitute_candidates) — завантажується при відкритті.
+    // Спершу — лише викладачі тієї самої циклової комісії; решту показує кнопка «Показати всіх».
+    function fillCandidates(select, list, placeholder) {
+        select.textContent = "";
+        var first = document.createElement("option");
+        first.value = "";
+        first.textContent = list.length ? placeholder : "немає вільних викладачів";
+        select.appendChild(first);
+        list.forEach(function (c) {
+            var option = document.createElement("option");
+            option.value = c.teacherId;
+            option.textContent = c.shortName + (c.sameCommission ? " · та сама комісія" : "");
+            select.appendChild(option);
+        });
+    }
+
     document.querySelectorAll("details[data-candidates-url]").forEach(function (details) {
         details.addEventListener("toggle", function () {
             if (!details.open || details.getAttribute("data-loaded")) {
@@ -56,20 +71,43 @@
             fetch(details.getAttribute("data-candidates-url"), { headers: { "Accept": "application/json" } })
                 .then(function (r) { return r.ok ? r.json() : []; })
                 .then(function (list) {
-                    select.textContent = "";
-                    var first = document.createElement("option");
-                    first.value = "";
-                    first.textContent = list.length ? "— оберіть викладача —" : "немає вільних викладачів";
-                    select.appendChild(first);
-                    list.forEach(function (c) {
-                        var option = document.createElement("option");
-                        option.value = c.teacherId;
-                        option.textContent = c.shortName + (c.sameCommission ? " · та сама комісія" : "");
-                        select.appendChild(option);
+                    var same = list.filter(function (c) { return c.sameCommission; });
+                    if (same.length === 0 || same.length === list.length) {
+                        fillCandidates(select, list, same.length === 0 && list.length
+                            ? "— вільних у комісії немає, усі викладачі —" : "— оберіть викладача —");
+                        return;
+                    }
+                    fillCandidates(select, same, "— викладачі комісії —");
+                    var all = document.createElement("button");
+                    all.type = "button";
+                    all.className = "btn-link small replace-all";
+                    all.textContent = "Показати всіх (" + list.length + ")";
+                    all.addEventListener("click", function () {
+                        fillCandidates(select, list, "— усі вільні викладачі —");
+                        all.remove();
+                        select.focus();
                     });
+                    select.insertAdjacentElement("afterend", all);
                 });
         });
     });
+
+    // Випадне меню навігації: закривається кліком поза ним або клавішею Esc
+    var navMenus = document.querySelectorAll("[data-nav-menu]");
+    if (navMenus.length) {
+        document.addEventListener("click", function (e) {
+            navMenus.forEach(function (menu) {
+                if (menu.open && !menu.contains(e.target)) {
+                    menu.open = false;
+                }
+            });
+        });
+        document.addEventListener("keydown", function (e) {
+            if (e.key === "Escape") {
+                navMenus.forEach(function (menu) { menu.open = false; });
+            }
+        });
+    }
 
     // Форма користувача: викладач — лише для ролі «викладач», група — лише для «студент»
     var roleForm = document.querySelector("[data-role-form]");

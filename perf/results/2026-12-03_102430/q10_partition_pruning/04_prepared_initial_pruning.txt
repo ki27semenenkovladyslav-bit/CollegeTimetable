@@ -1,0 +1,28 @@
+Finalize GroupAggregate  (cost=23104.02..23841.16 rows=2015 width=28) (actual time=14.405..16.387 rows=16.00 loops=1)
+  Group Key: ((date_trunc('week'::text, (o.lesson_date)::timestamp with time zone))::date)
+  Buffers: shared hit=784
+  ->  Gather Merge  (cost=23104.02..23757.54 rows=4836 width=28) (actual time=13.962..16.372 rows=44.00 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=784
+        ->  Partial GroupAggregate  (cost=22104.00..22199.32 rows=2015 width=28) (actual time=8.978..10.764 rows=14.67 loops=3)
+              Group Key: ((date_trunc('week'::text, (o.lesson_date)::timestamp with time zone))::date)
+              Buffers: shared hit=784
+              ->  Sort  (cost=22104.00..22111.50 rows=3003 width=8) (actual time=8.841..9.366 rows=18965.33 loops=3)
+                    Sort Key: ((date_trunc('week'::text, (o.lesson_date)::timestamp with time zone))::date)
+                    Sort Method: quicksort  Memory: 1361kB
+                    Buffers: shared hit=784
+                    Worker 0:  Sort Method: quicksort  Memory: 1164kB
+                    Worker 1:  Sort Method: quicksort  Memory: 730kB
+                    ->  Parallel Append  (cost=0.00..21930.54 rows=3003 width=8) (actual time=0.009..7.047 rows=18965.33 loops=3)
+                          Buffers: shared hit=706
+                          Subplans Removed: 12
+                          ->  Parallel Seq Scan on lesson_occurrence_y2025 o_1  (cost=0.00..1685.81 rows=326 width=8) (actual time=0.008..6.199 rows=18965.33 loops=3)
+                                Filter: ((lesson_date >= $1) AND (lesson_date < $2))
+                                Rows Removed by Filter: 17957
+                                Buffers: shared hit=706
+Settings: effective_cache_size = '1GB', random_page_cost = '1.1', search_path = 'timetable, ext, public', plan_cache_mode = 'force_generic_plan'
+Planning:
+  Buffers: shared hit=335
+Planning Time: 0.947 ms
+Execution Time: 16.559 ms

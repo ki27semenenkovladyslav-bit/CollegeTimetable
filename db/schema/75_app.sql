@@ -137,6 +137,14 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = timetable, ext, pg_temp A
       AND a.is_active AND a.role = 'student'
 $$;
 
+-- Вікно журналу для викладача: найраніша дата заняття, статус якого він ще може змінити
+-- (current_date − policy.journal_edit_days; NULL — без обмеження). SECURITY DEFINER: роль
+-- tt_teacher не читає таблицю policy, а політика RLS виконується з правами того, хто змінює.
+CREATE FUNCTION fn_journal_edit_from() RETURNS date
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = timetable, ext, pg_temp AS $$
+    SELECT current_date - p.journal_edit_days FROM policy p
+$$;
+
 -- Правило довжини пароля, спільне для функцій керування обліковими записами
 CREATE FUNCTION fn_app_check_password(p_password text) RETURNS void
 LANGUAGE plpgsql IMMUTABLE AS $$
@@ -439,3 +447,75 @@ LEFT JOIN LATERAL (
 ) f ON true
 WHERE ws.teacher_id = (SELECT fn_app_teacher_id());
 COMMENT ON VIEW v_my_workload IS 'Закріплення навантаження поточного викладача: години, у розкладі, проведено';
+
+-- ---------------------------------------------------------------------
+-- «Історія змін» (сторінка адміністратора): журнал аудиту change_log у людиночитаному вигляді.
+-- ---------------------------------------------------------------------
+
+-- Різниця двох версій рядка: «поле: було → стало» для змінених полів (у порядку назв полів)
+CREATE FUNCTION fn_jsonb_diff(p_old jsonb, p_new jsonb) RETURNS text
+LANGUAGE sql IMMUTABLE AS $$
+    SELECT string_agg(format('%s: %s → %s', k.key,
+                             coalesce(p_old ->> k.key, '∅'), coalesce(p_new ->> k.key, '∅')), '; ' ORDER BY k.key)
+    FROM (SELECT jsonb_object_keys(coalesce(p_old, '{}') || coalesce(p_new, '{}')) AS key) k
+    WHERE p_old ->> k.key IS DISTINCT FROM p_new ->> k.key   -- JSON null і відсутнє поле — однаково «∅»
+$$;
+COMMENT ON FUNCTION fn_jsonb_diff(jsonb, jsonb) IS 'Змінені поля двох версій рядка: «поле: було → стало; …»';
+
+-- Предмет запису (що саме змінено) — через поточний розклад / навантаження. Рядок розкладу
+-- підтягується LATERAL (… OFFSET 0): «бар'єр» не дає злити v_timetable (10 таблиць) із зовнішнім
+-- запитом, тож для сторінки з 50 записів читаються лише потрібні слоти (див. perf: Q8).
+-- Якщо слот чи закріплення вже видалено — опис будується зі збереженої версії рядка.
+CREATE VIEW v_change_log AS
+SELECT c.id,
+       c.changed_at,
+       c.db_user,
+       c.app_user,
+       c.table_name,
+       CASE c.table_name
+           WHEN 'lesson_occurrence'   THEN 'Журнал занять'
+           WHEN 'schedule_slot'       THEN 'Розклад'
+           WHEN 'workload_assignment' THEN 'Навантаження'
+           ELSE c.table_name END                                         AS table_title,
+       c.operation,
+       CASE c.operation WHEN 'INSERT' THEN 'додано' WHEN 'UPDATE' THEN 'змінено' ELSE 'видалено' END AS operation_name,
+       c.row_id,
+       CASE c.table_name
+           WHEN 'lesson_occurrence' THEN
+               to_char((d.data ->> 'lesson_date')::date, 'DD.MM.YYYY')
+               || coalesce(' · ' || t.pair_no || '-а пара · ' || t.group_code || ' · ' || t.discipline_short
+                           || ' · ' || t.teacher, '')
+           WHEN 'schedule_slot' THEN
+               coalesce(t.day_name || ', ' || t.pair_no || '-а пара · ' || t.group_code || ' · '
+                        || t.discipline_short || ' · ' || t.teacher,
+                        fn_day_name((d.data ->> 'day_of_week')::integer) || ', ' || (d.data ->> 'pair_no')
+                        || '-а пара · слот #' || c.row_id)
+           WHEN 'workload_assignment' THEN
+               coalesce(w.teacher || ' · ' || w.discipline || ' · ' || w.lesson_type,
+                        'закріплення #' || c.row_id || ' (викладач #' || (d.data ->> 'teacher_id') || ')')
+       END                                                               AS subject,
+       CASE WHEN c.operation = 'UPDATE' THEN fn_jsonb_diff(c.old_data, c.new_data)
+            WHEN c.table_name = 'lesson_occurrence'   THEN 'статус: ' || (d.data ->> 'status')
+            WHEN c.table_name = 'schedule_slot'       THEN 'аудиторія ' || coalesce(t.classroom, '#' || (d.data ->> 'classroom_id'))
+                                                           || ', тижні ' || (d.data ->> 'weeks')
+            WHEN c.table_name = 'workload_assignment' THEN 'годин: ' || (d.data ->> 'hours')
+                                                           || coalesce(', підгрупа ' || (d.data ->> 'subgroup_no'), '')
+       END                                                               AS details
+FROM change_log c
+CROSS JOIN LATERAL (SELECT coalesce(c.new_data, c.old_data) AS data) d
+LEFT JOIN LATERAL (
+    SELECT vt.day_name, vt.pair_no, vt.group_code, vt.discipline_short, vt.teacher, vt.classroom
+    FROM v_timetable vt
+    WHERE vt.slot_id = CASE c.table_name
+                           WHEN 'lesson_occurrence' THEN (d.data ->> 'slot_id')::integer
+                           WHEN 'schedule_slot'     THEN c.row_id::integer
+                       END
+    OFFSET 0
+) t ON true
+LEFT JOIN LATERAL (
+    SELECT ws.teacher, ws.discipline, ws.lesson_type
+    FROM v_workload_status ws
+    WHERE c.table_name = 'workload_assignment' AND ws.workload_id = c.row_id
+    OFFSET 0
+) w ON true;
+COMMENT ON VIEW v_change_log IS 'Аудит змін (change_log): хто, коли, що (опис запису) і як змінено (поле: було → стало)';

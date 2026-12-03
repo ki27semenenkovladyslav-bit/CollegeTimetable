@@ -25,8 +25,9 @@
     }
     else
     {
-        <p class="hint">Статус можна змінити лише для власних занять: «проведено» — коли дата вже настала. Межі перевіряє БД:
-            роль <code>tt_teacher</code> змінює тільки колонку <code>status</code>, а політика RLS — тільки ваші заняття.</p>
+        <p class="hint">Статус можна змінити лише для власних занять: «проведено» — коли дата вже настала@(Model.EditFrom is { } from ? $"; журнал відкрито для занять від {from:dd.MM.yyyy}" : "").
+            Межі перевіряє БД: роль <code>tt_teacher</code> змінює тільки колонку <code>status</code>, а політика RLS — тільки
+            ваші заняття у вікні журналу (<code>policy.journal_edit_days</code>).</p>
         <div class="table-wrap">
         <table>
             <thead><tr><th>Дата</th><th>Пара</th><th>Група</th><th>Дисципліна</th><th>Аудиторія</th><th>Статус</th><th class="actions"></th></tr></thead>
@@ -71,6 +72,10 @@
                                     <button type="submit" class="btn btn-sm btn-danger">Скасувати</button>
                                 </form>
                             }
+                        }
+                        else if (Model.IsOwn(l) && Model.IsClosed(l))
+                        {
+                            <span class="muted small" title="Заняття старше за вікно журналу — змінити статус може диспетчер">журнал закрито</span>
                         }
                     </td>
                 </tr>
