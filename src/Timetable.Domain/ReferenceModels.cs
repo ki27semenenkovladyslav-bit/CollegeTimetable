@@ -112,3 +112,39 @@ public sealed class DashboardStats
     public int TeachersOverNorm { get; init; }
     public int UnassignedItems { get; init; }
 }
+
+/// <summary>Заняття сьогодні на одній парі дзвінків (огляд навчальної частини).</summary>
+public sealed class PairLoadRow
+{
+    public int PairNo { get; init; }
+    public TimeOnly StartsAt { get; init; }
+    public TimeOnly EndsAt { get; init; }
+    public int Total { get; init; }
+    public int Conducted { get; init; }
+    public int Replaced { get; init; }
+    public int Cancelled { get; init; }
+
+    public int Planned => Total - Conducted - Replaced - Cancelled;
+}
+
+/// <summary>Межі семестру й кількість тижнів (усіх і навчальних).</summary>
+public sealed class SemesterProgressRow
+{
+    public DateOnly StartsOn { get; init; }
+    public DateOnly EndsOn { get; init; }
+    public int WeeksTotal { get; init; }
+    public int TeachingWeeks { get; init; }
+}
+
+/// <summary>Лічильники бічного меню навчальної частини.</summary>
+public sealed class NavCounters
+{
+    /// <summary>Скасування й заміни сьогодні.</summary>
+    public int TodayEvents { get; init; }
+
+    /// <summary>Рядки плану семестру без повного розподілу годин.</summary>
+    public int UnassignedItems { get; init; }
+
+    /// <summary>Викладачі з річним навантаженням понад норму ставки.</summary>
+    public int TeachersOverNorm { get; init; }
+}

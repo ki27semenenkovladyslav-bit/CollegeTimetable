@@ -12,10 +12,10 @@
 
 @if (g is not null)
 {
-    <h2>Розклад на тиждень</h2>
+    <h2 id="week">Розклад на тиждень</h2>
     <partial name="_WeekGrid" model="Model.Week" />
 
-    <h2>Дисципліни та викладачі@(Model.SemesterLabel is null ? "" : $" · {Model.SemesterLabel}")</h2>
+    <h2 id="disciplines">Дисципліни та викладачі@(Model.SemesterLabel is null ? "" : $" · {Model.SemesterLabel}")</h2>
     @if (Model.Disciplines.Count == 0)
     {
         <p class="muted">Дисципліни семестру ще не розподілено між викладачами.</p>

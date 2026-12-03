@@ -38,20 +38,32 @@
         root.setAttribute("data-theme-choice", choice);
     }
 
-    function setTheme(choice) {
+    // Нова тема «розходиться» колом від точки origin (кнопки) — View Transitions API + clip-path
+    function setTheme(choice, origin) {
         store("tt-theme", choice);
-        // Плавна зміна теми через View Transitions API (якщо браузер підтримує і рух не обмежено)
-        if (document.startViewTransition && !reducedMotion.matches && document.visibilityState === "visible") {
-            var transition = document.startViewTransition(function () { applyTheme(choice); });
-            transition.ready.catch(function () { /* перехід пропущено — тему все одно застосовано */ });
-        } else {
+        if (!document.startViewTransition || reducedMotion.matches || document.visibilityState !== "visible") {
             applyTheme(choice);
+            return;
         }
+        var x = origin ? origin.x : window.innerWidth - 40;
+        var y = origin ? origin.y : 32;
+        var radius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+        root.classList.add("theme-anim");
+        var transition = document.startViewTransition(function () { applyTheme(choice); });
+        transition.ready.then(function () {
+            root.animate(
+                { clipPath: ["circle(0px at " + x + "px " + y + "px)", "circle(" + radius + "px at " + x + "px " + y + "px)"] },
+                { duration: 700, easing: "cubic-bezier(.4,0,.2,1)", pseudoElement: "::view-transition-new(root)" });
+        }).catch(function () { /* перехід пропущено — тему все одно застосовано */ });
+        transition.finished.then(function () { root.classList.remove("theme-anim"); },
+                                 function () { root.classList.remove("theme-anim"); });
     }
 
     document.querySelectorAll("[data-theme-toggle]").forEach(function (button) {
         button.addEventListener("click", function () {
-            setTheme(root.getAttribute("data-theme") === "dark" ? "light" : "dark");
+            var r = button.getBoundingClientRect();
+            setTheme(root.getAttribute("data-theme") === "dark" ? "light" : "dark",
+                     { x: r.left + r.width / 2, y: r.top + r.height / 2 });
         });
     });
     systemDark.addEventListener("change", function () {
@@ -105,6 +117,65 @@
     }
     document.querySelectorAll("[data-sidebar-open]").forEach(function (b) { b.addEventListener("click", openDrawer); });
     document.querySelectorAll("[data-sidebar-close]").forEach(function (b) { b.addEventListener("click", closeDrawer); });
+
+    // Підрозділи меню: розгорнути / згорнути (анімація висоти — у CSS)
+    document.querySelectorAll("[data-nav-toggle]").forEach(function (toggle) {
+        toggle.addEventListener("click", function () {
+            var item = toggle.closest(".nav-item");
+            var open = !item.classList.contains("is-open");
+            item.classList.toggle("is-open", open);
+            toggle.setAttribute("aria-expanded", open ? "true" : "false");
+        });
+    });
+    // Підрозділ-якір на тій самій сторінці: закрити висувну панель після переходу
+    document.querySelectorAll(".nav-sub a[data-anchor]").forEach(function (a) {
+        a.addEventListener("click", closeDrawer);
+    });
+
+    // Нещодавні сторінки (лише цей браузер): заголовок сторінки + обраний об'єкт фільтра
+    (function recentPages() {
+        var box = document.querySelector("[data-recent]");
+        var list = document.querySelector("[data-recent-list]");
+        var h1 = document.querySelector("main h1");
+        if (!box || !list || !h1) {
+            return;
+        }
+        var here = location.pathname + location.search;
+        var pick = document.querySelector("main .toolbar select#id, main .toolbar select#group");
+        var detail = pick && pick.selectedIndex >= 0 ? pick.options[pick.selectedIndex].text : "";
+        var activeLink = document.querySelector(".side-nav .nav-link.active use");
+        var entry = {
+            url: here, label: h1.textContent.replace(/\s+/g, " ").trim(), detail: detail,
+            icon: activeLink ? activeLink.getAttribute("href") : "#i-history"
+        };
+        var saved = [];
+        try { saved = JSON.parse(read("tt-recent") || "[]"); } catch (e) { saved = []; }
+        saved = saved.filter(function (x) { return x && x.url !== here && x.url; });
+        var show = saved.slice(0, 4);
+        saved.unshift(entry);
+        store("tt-recent", JSON.stringify(saved.slice(0, 8)));
+        if (show.length === 0) {
+            return;
+        }
+        show.forEach(function (x) {
+            var a = document.createElement("a");
+            a.href = x.url;
+            a.title = x.label + (x.detail ? ", " + x.detail : "");
+            a.appendChild(svgIcon(/^#i-[a-z-]+$/.test(x.icon) ? x.icon : "#i-history"));
+            var text = document.createElement("span");
+            var b = document.createElement("b");
+            b.textContent = x.label;
+            text.appendChild(b);
+            if (x.detail) {
+                var small = document.createElement("small");
+                small.textContent = x.detail;
+                text.appendChild(small);
+            }
+            a.appendChild(text);
+            list.appendChild(a);
+        });
+        box.hidden = false;
+    })();
 
     // ------------------------------------------------------------- друк: завжди у світлій темі
     var themeBeforePrint = null;
@@ -291,6 +362,11 @@
             }
             bell.title = bell.querySelector(".bell-week").textContent + ". " + state.title + (state.time ? ", " + state.time : "");
         }
+        // Дзеркало «дзвінка» на сторінці огляду
+        document.querySelectorAll("[data-bell-mirror]").forEach(function (m) {
+            m.textContent = state.kind === "pair" ? "Зараз " + state.title + ", " + state.time
+                : state.title + (state.time ? ", " + state.time : "");
+        });
 
         // Сітка розкладу: клітинка «зараз» — сьогоднішній стовпець, поточна пара
         document.querySelectorAll("td.is-now").forEach(function (td) { td.classList.remove("is-now"); });
@@ -301,6 +377,7 @@
         }
     }
 
+    window.ttKyivNow = kyivNow;
     if (bell) {
         renderBell();
         window.setInterval(renderBell, 20000);
@@ -327,10 +404,18 @@
         var list = [];
         document.querySelectorAll(".side-nav .nav-group").forEach(function (group) {
             var heading = group.querySelector(".nav-heading");
+            var recent = group.classList.contains("nav-recent");
             group.querySelectorAll("a").forEach(function (a) {
+                var label = a.querySelector(".nav-link > span:not(.nav-count), b");
+                var text = (label ? label.textContent : a.textContent).trim();
+                var sub = a.closest(".nav-sub");
+                var parent = sub && sub.closest(".nav-item").querySelector(".nav-link > span:not(.nav-count)");
                 list.push({
-                    group: "Розділи", label: a.textContent.trim(), keywords: heading ? heading.textContent : "",
-                    icon: iconOf(a, "#i-arrow-enter"), note: a.classList.contains("active") ? "поточний" : "",
+                    group: recent ? "Нещодавні" : "Розділи",
+                    label: parent ? parent.textContent.trim() + ": " + text.toLowerCase() : text,
+                    keywords: (heading ? heading.textContent : "") + " " + (a.title || ""),
+                    icon: iconOf(a, parent ? iconOf(sub.closest(".nav-item"), "#i-arrow-enter") : "#i-arrow-enter"),
+                    note: a.classList.contains("active") ? "поточний" : "",
                     run: function () { window.location.assign(a.href); }
                 });
             });
@@ -412,6 +497,7 @@
             li.className = "palette-item";
             li.id = "palette-item-" + index;
             li.setAttribute("role", "option");
+            li.style.setProperty("--i", Math.min(index, 14));
             li.setAttribute("aria-selected", index === selected ? "true" : "false");
             li.appendChild(svgIcon(item.icon));
             var label = document.createElement("span");
@@ -463,7 +549,9 @@
         items = collect();
         selected = 0;
         paletteInput.value = "";
+        paletteList.classList.add("is-opening");
         render();
+        window.setTimeout(function () { paletteList.classList.remove("is-opening"); }, 700);
         palette.showModal();
         paletteInput.focus();
     }

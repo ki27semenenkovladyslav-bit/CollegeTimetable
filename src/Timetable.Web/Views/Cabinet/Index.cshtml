@@ -15,10 +15,10 @@
 
 @if (t is not null)
 {
-    <h2>Розклад на тиждень</h2>
+    <h2 id="week">Розклад на тиждень</h2>
     <partial name="_WeekGrid" model="Model.Week" />
 
-    <h2>Журнал тижня</h2>
+    <h2 id="journal">Журнал тижня</h2>
     @if (Model.Week.Lessons.Count == 0)
     {
         <p class="muted">Занять цього тижня немає.</p>
@@ -92,7 +92,7 @@
         </div>
     }
 
-    <h2>Моє навантаження@(Model.AcademicYear is null ? "" : $", {Model.AcademicYear}")</h2>
+    <h2 id="load">Моє навантаження@(Model.AcademicYear is null ? "" : $", {Model.AcademicYear}")</h2>
     @if (Model.Load is { } load)
     {
         var scale = (double)Math.Max(load.HardLimitHours, load.AssignedHours);

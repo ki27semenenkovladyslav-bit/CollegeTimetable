@@ -2,7 +2,9 @@ using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Razor.TagHelpers;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Primitives;
 using Timetable.Data;
+using Timetable.Domain;
 using Timetable.Web.Models;
 
 namespace Timetable.Web.Infrastructure;
@@ -39,25 +41,66 @@ public sealed partial class IconTagHelper : TagHelper
 }
 
 /// <summary>
-/// «Дзвінок» у бічному меню: розклад дзвінків і навчальний тиждень (номер, чисельник / знаменник).
-/// Поточну пару й відлік до дзвінка рахує браузер за київським часом (ui.js). Розклад дзвінків
-/// і тиждень кешуються, щоб не запитувати БД на кожній сторінці.
+/// Спільний «маркер свіжості» кешу інтерфейсу: будь-який запит, що змінює дані (POST),
+/// скидає всі закешовані лічильники й підсумки (див. Program.cs), тож після дії вони одразу актуальні.
 /// </summary>
-public sealed class BellViewComponent(IUnitOfWork uow, IMemoryCache cache) : ViewComponent
+public sealed class UiCache
 {
-    public async Task<IViewComponentResult> InvokeAsync()
-    {
-        var today = DateOnly.FromDateTime(DateTime.Today);
-        var pairs = await cache.GetOrCreateAsync("ui:pairs", entry =>
+    private CancellationTokenSource _source = new();
+
+    public IChangeToken Token => new CancellationChangeToken(_source.Token);
+
+    public void Reset() => Interlocked.Exchange(ref _source, new CancellationTokenSource()).Cancel();
+}
+
+/// <summary>
+/// Дані оболонки інтерфейсу з кешем: лічильники бічного меню, розклад дзвінків, підсумки навантаження.
+/// Запити виконуються в транзакції запиту (роль користувача), кеш спільний — лише для навчальної частини
+/// (однакові дані для диспетчера й адміністратора) і для публічного розкладу дзвінків.
+/// </summary>
+public sealed class UiData(IUnitOfWork uow, IMemoryCache cache, UiCache stamp)
+{
+    private Task<T?> Cached<T>(string key, TimeSpan ttl, Func<Task<T?>> load) =>
+        cache.GetOrCreateAsync(key, entry =>
         {
-            entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(30);
-            return uow.Calendar.GetPairsAsync();
-        }) ?? [];
-        var week = await cache.GetOrCreateAsync($"ui:week:{today:yyyyMMdd}", entry =>
-        {
-            entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(30);
-            return uow.Calendar.GetWeekAsync(today);
+            entry.AbsoluteExpirationRelativeToNow = ttl;
+            entry.AddExpirationToken(stamp.Token);
+            return load();
         });
-        return View(new BellModel(pairs, week, today));
+
+    public static DateOnly Today => DateOnly.FromDateTime(DateTime.Today);
+
+    public Task<int?> CurrentSemesterIdAsync() =>
+        Cached($"ui:semester:{Today:yyyyMMdd}", TimeSpan.FromMinutes(30), () => uow.Calendar.GetCurrentSemesterIdAsync());
+
+    /// <summary>Лічильники меню навчальної частини (~10 мс, кеш 60 с або до першої зміни даних).</summary>
+    public async Task<NavCounters?> CountersAsync()
+    {
+        var semesterId = await CurrentSemesterIdAsync();
+        return semesterId is null
+            ? null
+            : await Cached($"ui:counters:{Today:yyyyMMdd}", TimeSpan.FromSeconds(60),
+                           () => uow.Dashboard.CountersAsync(semesterId.Value, Today));
     }
+
+    public async Task<IReadOnlyList<PairSlotRow>> PairsAsync() =>
+        await Cached<IReadOnlyList<PairSlotRow>>("ui:pairs", TimeSpan.FromMinutes(30), async () => await uow.Calendar.GetPairsAsync()) ?? [];
+
+    public Task<StudyWeekInfo?> WeekAsync() =>
+        Cached($"ui:week:{Today:yyyyMMdd}", TimeSpan.FromMinutes(30), () => uow.Calendar.GetWeekAsync(Today));
+
+    /// <summary>Найбільше навантажені викладачі року (v_teacher_load, ~65 мс — кеш 5 хв або до зміни даних).</summary>
+    public async Task<IReadOnlyList<TeacherLoadRow>> TopLoadAsync(int academicYearId, int count) =>
+        await Cached<IReadOnlyList<TeacherLoadRow>>($"ui:topload:{academicYearId}", TimeSpan.FromMinutes(5),
+            async () => (await uow.Workload.TeacherLoadsAsync(academicYearId, null)).Take(count).ToList()) ?? [];
+}
+
+/// <summary>
+/// «Дзвінок» у бічному меню: розклад дзвінків і навчальний тиждень (номер, чисельник / знаменник).
+/// Поточну пару й відлік до дзвінка рахує браузер за київським часом (ui.js).
+/// </summary>
+public sealed class BellViewComponent(UiData ui) : ViewComponent
+{
+    public async Task<IViewComponentResult> InvokeAsync() =>
+        View(new BellModel(await ui.PairsAsync(), await ui.WeekAsync(), UiData.Today));
 }

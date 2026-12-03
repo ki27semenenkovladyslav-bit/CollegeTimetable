@@ -315,4 +315,35 @@ public sealed class DashboardModel
     public DashboardStats? Stats { get; init; }
     public int SemesterId { get; init; }
     public bool IsAdmin { get; init; }
+
+    public DateTime Now { get; init; }
+    public DateOnly Today => DateOnly.FromDateTime(Now);
+    public StudyWeekInfo? Week { get; init; }
+    public SemesterProgressRow? Progress { get; init; }
+    public IReadOnlyList<PairLoadRow> TodayPairs { get; init; } = [];
+    public IReadOnlyList<LessonView> TodayEvents { get; init; } = [];
+    public int TodayEventsTotal { get; init; }
+    public IReadOnlyList<TeacherLoadRow> TopLoad { get; init; } = [];
+    public IReadOnlyList<ChangeLogRow> RecentChanges { get; init; } = [];
+
+    public int TodayTotal => TodayPairs.Sum(p => p.Total);
+    public int TodayMax => Math.Max(1, TodayPairs.Count == 0 ? 1 : TodayPairs.Max(p => p.Total));
+
+    public string Greeting => Now.Hour switch
+    {
+        < 5 => "Доброї ночі",
+        < 12 => "Доброго ранку",
+        < 18 => "Добрий день",
+        _ => "Добрий вечір"
+    };
+
+    public static readonly string[] Months =
+        ["січня", "лютого", "березня", "квітня", "травня", "червня", "липня", "серпня", "вересня", "жовтня", "листопада", "грудня"];
+
+    public string DateLabel => $"{WeekView.DayNames[(int)Today.DayOfWeek]}, {Today.Day} {Months[Today.Month - 1]}";
+
+    /// <summary>Частка семестру, що минула (за календарними днями), 0…1.</summary>
+    public double SemesterShare => Progress is null
+        ? 0
+        : Math.Clamp((Today.DayNumber - Progress.StartsOn.DayNumber) / (double)Math.Max(1, Progress.EndsOn.DayNumber - Progress.StartsOn.DayNumber), 0, 1);
 }

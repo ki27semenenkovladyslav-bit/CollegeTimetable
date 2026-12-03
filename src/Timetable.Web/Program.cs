@@ -26,8 +26,10 @@ builder.Services.Configure<RouteOptions>(o => o.LowercaseUrls = true);
 // Кирилиця в HTML без перетворення на &#x…; (безпечне HTML-кодування спецсимволів лишається)
 builder.Services.Configure<WebEncoderOptions>(o => o.TextEncoderSettings = new TextEncoderSettings(UnicodeRanges.All));
 builder.Services.AddHttpContextAccessor();
-// Кеш розкладу дзвінків і навчального тижня для «дзвінка» в бічному меню (BellViewComponent)
+// Кеш інтерфейсу: розклад дзвінків, тиждень, лічильники бічного меню, підсумки огляду (UiData)
 builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<UiCache>();
+builder.Services.AddScoped<UiData>();
 builder.Services.AddScoped<IAppSession, HttpAppSession>();
 // Автопідготовка запитів (кеш планів PostgreSQL) — розділ «Кеш планів» у docs/perf-report.md
 builder.Services.AddTimetableData(connectionString, new DataOptions(
@@ -72,6 +74,15 @@ app.UseStaticFiles();
 app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
+// Будь-яка зміна даних (не GET) скидає кеш лічильників і підсумків інтерфейсу (UiData)
+app.Use(async (context, next) =>
+{
+    await next();
+    if (!HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method))
+    {
+        context.RequestServices.GetRequiredService<UiCache>().Reset();
+    }
+});
 
 app.MapControllerRoute("default", "{controller=Home}/{action=Index}/{id?}");
 

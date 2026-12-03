@@ -280,4 +280,86 @@ public sealed class DashboardRepository(UnitOfWork uow) : RepositoryBase(uow)
                                     WHERE w.curriculum_item_id = ci.id), 0))::int               AS unassigned_items
             FROM lessons l
             """, new { semesterId }, ct);
+
+    // Заняття дати: слоти семестру на цей день тижня (≈ 740 на великих даних) і пошук кожного
+    // заняття за uq_occurrence (slot_id, lesson_date) — без перегляду 1,4 млн рядків журналу (~10 мс).
+    private const string TodayLessons = """
+        FROM schedule_slot sl
+        JOIN lesson_occurrence o ON o.slot_id = sl.id AND o.lesson_date = @today
+        WHERE sl.semester_id = @semesterId AND sl.day_of_week = @dayOfWeek
+        """;
+
+    private static int IsoDayOfWeek(DateOnly date) => date.DayOfWeek == DayOfWeek.Sunday ? 7 : (int)date.DayOfWeek;
+
+    /// <summary>Заняття сьогодні за парами дзвінків (усі пари, навіть без занять).</summary>
+    public Task<IReadOnlyList<PairLoadRow>> TodayByPairAsync(int semesterId, DateOnly today, CancellationToken ct = default) =>
+        QueryAsync<PairLoadRow>($"""
+            SELECT ps.pair_no, ps.starts_at, ps.ends_at,
+                   coalesce(d.total, 0) AS total, coalesce(d.conducted, 0) AS conducted,
+                   coalesce(d.replaced, 0) AS replaced, coalesce(d.cancelled, 0) AS cancelled
+            FROM pair_slot ps
+            LEFT JOIN (
+                SELECT sl.pair_no,
+                       count(*)::int                                     AS total,
+                       count(*) FILTER (WHERE o.status = 'conducted')::int AS conducted,
+                       count(*) FILTER (WHERE o.status = 'replaced')::int  AS replaced,
+                       count(*) FILTER (WHERE o.status = 'cancelled')::int AS cancelled
+                {TodayLessons}
+                GROUP BY sl.pair_no
+            ) d ON d.pair_no = ps.pair_no
+            ORDER BY ps.pair_no
+            """, new { semesterId, today, dayOfWeek = IsoDayOfWeek(today) }, ct);
+
+    /// <summary>
+    /// Скасування й заміни сьогодні. Спершу заняття дати (як у TodayByPairAsync), потім рядок розкладу
+    /// кожного через LATERAL (… OFFSET 0): v_timetable читається за первинними ключами (~17 мс).
+    /// </summary>
+    public Task<IReadOnlyList<LessonView>> TodayEventsAsync(int semesterId, DateOnly today, int limit, CancellationToken ct = default) =>
+        QueryAsync<LessonView>("""
+            SELECT o.id, o.lesson_date, o.status::text AS status, fn_status_name(o.status) AS status_name, t.slot_id,
+                   t.semester_id, t.day_of_week, t.pair_no, t.starts_at, t.ends_at, t.week_kind, t.group_id,
+                   t.group_code, t.subgroup_no, t.discipline, t.discipline_short, t.lesson_type_code, t.lesson_type,
+                   t.teacher_id, t.teacher, o.substitute_teacher_id, st.short_name AS substitute, t.classroom_id,
+                   t.classroom, o.cancel_reason
+            FROM schedule_slot sl
+            JOIN lesson_occurrence o ON o.slot_id = sl.id AND o.lesson_date = @today
+            LEFT JOIN teacher st ON st.id = o.substitute_teacher_id
+            CROSS JOIN LATERAL (SELECT * FROM v_timetable vt WHERE vt.slot_id = o.slot_id OFFSET 0) t
+            WHERE sl.semester_id = @semesterId AND sl.day_of_week = @dayOfWeek
+              AND o.status IN ('cancelled', 'replaced')
+            ORDER BY t.pair_no, t.group_code
+            LIMIT @limit
+            """, new { semesterId, today, dayOfWeek = IsoDayOfWeek(today), limit }, ct);
+
+    /// <summary>Межі семестру й кількість тижнів.</summary>
+    public Task<SemesterProgressRow?> ProgressAsync(int semesterId, CancellationToken ct = default) =>
+        QuerySingleOrDefaultAsync<SemesterProgressRow>("""
+            SELECT s.starts_on, s.ends_on,
+                   count(w.week_no)::int                         AS weeks_total,
+                   count(w.week_no) FILTER (WHERE w.is_teaching)::int AS teaching_weeks
+            FROM semester s
+            LEFT JOIN study_week w ON w.semester_id = s.id
+            WHERE s.id = @semesterId
+            GROUP BY s.id
+            """, new { semesterId }, ct);
+
+    /// <summary>Лічильники бічного меню: події дня, нерозподілені рядки плану, викладачі понад норму (~10 мс).</summary>
+    public Task<NavCounters?> CountersAsync(int semesterId, DateOnly today, CancellationToken ct = default) =>
+        QuerySingleOrDefaultAsync<NavCounters>($"""
+            SELECT (SELECT count(*) {TodayLessons} AND o.status IN ('cancelled', 'replaced'))::int AS today_events,
+                   (SELECT count(*) FROM curriculum_item ci
+                    WHERE ci.semester_id = @semesterId
+                      AND ci.hours * CASE WHEN ci.by_subgroups THEN 2 ELSE 1 END >
+                          coalesce((SELECT sum(w.hours) FROM workload_assignment w
+                                    WHERE w.curriculum_item_id = ci.id), 0))::int AS unassigned_items,
+                   (SELECT count(*)
+                    FROM (SELECT w.teacher_id, sum(w.hours) AS hours
+                          FROM workload_assignment w
+                          JOIN semester s ON s.id = w.semester_id
+                          WHERE s.academic_year_id = (SELECT academic_year_id FROM semester WHERE id = @semesterId)
+                          GROUP BY w.teacher_id) y
+                    JOIN teacher t ON t.id = y.teacher_id
+                    CROSS JOIN policy p
+                    WHERE y.hours > t.rate * p.hours_per_rate)::int AS teachers_over_norm
+            """, new { semesterId, today, dayOfWeek = IsoDayOfWeek(today) }, ct);
 }

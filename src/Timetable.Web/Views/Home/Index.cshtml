@@ -1,63 +1,211 @@
 @model DashboardModel
+@using System.Globalization
 @{
     ViewData["Title"] = "Огляд";
     var s = Model.Stats;
+    var inv = CultureInfo.InvariantCulture;
     string Pct(long part, long total) => total == 0 ? "—" : (100.0 * part / total).ToString("0.0") + " %";
+    string P(double v) => v.ToString("0.##", inv);
+    var week = Model.Week;
+    var progress = Model.Progress;
+    const double ring = 2 * Math.PI * 52;
 }
-<div class="page-head">
-    <div>
-        <h1>Розклад занять і педагогічне навантаження</h1>
-        <p class="subtitle">@(s?.SemesterLabel ?? "Семестр не визначено")</p>
+
+@* Огляд дня й семестру. Навігація — лише в бічному меню; тут — те, що відбувається зараз. *@
+<section class="dash-hero" data-parallax>
+    <div class="dash-hero-text">
+        <p class="dash-greet">@Model.Greeting</p>
+        <h1 data-split>@Model.DateLabel</h1>
+        <p class="dash-meta">
+            @(week is null ? "Поза навчальним семестром" : week.IsTeaching ? $"{week.WeekNo}-й тиждень, {week.ParityName}" : $"{week.WeekNo}-й тиждень, ненавчальний")@(s is null ? "" : $". {s.SemesterLabel}")
+        </p>
+        <p class="dash-now" data-bell-mirror aria-live="polite"></p>
     </div>
-</div>
+    <div class="dash-clock" aria-label="Час у Києві">
+        <span class="flap-row flap-xl" data-clock>@Model.Now.ToString("HH:mm")</span>
+        <span class="dash-clock-caption">Київ</span>
+    </div>
+</section>
 
 @if (s is not null)
 {
-    @* Табло семестру: показники з v_* представлень БД *@
-    <div class="cards" aria-label="Показники семестру">
-        <div class="card"><div class="value">@s.Groups</div><div class="label">груп навчається</div></div>
-        <div class="card"><div class="value">@s.ActiveTeachers</div><div class="label">викладачів працює</div></div>
-        <div class="card"><div class="value">@s.Classrooms</div><div class="label">аудиторій</div></div>
-        <div class="card"><div class="value">@s.Slots.ToString("N0")</div><div class="label">слотів у розкладі семестру</div></div>
-        <div class="card"><div class="value">@Pct(s.LessonsConducted + s.LessonsReplaced, s.LessonsTotal)</div><div class="label">занять семестру вже проведено</div></div>
-        <div class="card"><div class="value">@s.LessonsReplaced.ToString("N0")</div><div class="label">замін, а скасовано @s.LessonsCancelled.ToString("N0")</div></div>
-        <div class="card @(s.TeachersOverNorm > 0 ? "is-alert" : "")"><div class="value">@s.TeachersOverNorm</div><div class="label">викладачів понад норму ставки</div></div>
-        <div class="card @(s.UnassignedItems > 0 ? "is-alert" : "")"><div class="value">@s.UnassignedItems</div><div class="label">рядків плану без повного розподілу</div></div>
-    </div>
+    @* Табло семестру: перекидні цифри (split-flap), як на табло розкладу *@
+    <section class="board" aria-label="Показники семестру">
+        <div class="board-cell"><div class="board-value" data-flap>@s.Groups</div><div class="board-label">груп навчається</div></div>
+        <div class="board-cell"><div class="board-value" data-flap>@s.ActiveTeachers</div><div class="board-label">викладачів працює</div></div>
+        <div class="board-cell"><div class="board-value" data-flap>@s.Classrooms</div><div class="board-label">аудиторій</div></div>
+        <div class="board-cell"><div class="board-value" data-flap>@s.Slots.ToString("N0")</div><div class="board-label">слотів у розкладі</div></div>
+        <div class="board-cell"><div class="board-value" data-flap>@Pct(s.LessonsConducted + s.LessonsReplaced, s.LessonsTotal)</div><div class="board-label">занять проведено</div></div>
+        <div class="board-cell"><div class="board-value" data-flap>@s.LessonsReplaced.ToString("N0")</div><div class="board-label">замін за семестр</div></div>
+        <div class="board-cell @(s.TeachersOverNorm > 0 ? "is-alert" : "")"><div class="board-value" data-flap>@s.TeachersOverNorm</div><div class="board-label">понад норму ставки</div></div>
+        <div class="board-cell @(s.UnassignedItems > 0 ? "is-alert" : "")"><div class="board-value" data-flap>@s.UnassignedItems</div><div class="board-label">рядків плану без розподілу</div></div>
+    </section>
 }
 
-<h2>Розділи</h2>
-<div class="links">
-    <a asp-controller="Timetable" asp-action="Index">
-        <span class="link-icon"><icon name="calendar" /></span>
-        <span class="link-text"><strong>Розклад</strong><span>Сітка групи, викладача чи аудиторії; постановка занять із перевіркою конфліктів у БД</span></span>
-    </a>
-    <a asp-controller="Journal" asp-action="Index">
-        <span class="link-icon"><icon name="journal" /></span>
-        <span class="link-text"><strong>Журнал занять</strong><span>Проведено, скасовано, заміни з підбором вільних викладачів</span></span>
-    </a>
-    <a asp-controller="Workload" asp-action="Index">
-        <span class="link-icon"><icon name="scale" /></span>
-        <span class="link-text"><strong>Навантаження</strong><span>Розподіл годин навчального плану між викладачами</span></span>
-    </a>
-    <a asp-controller="Workload" asp-action="Teachers">
-        <span class="link-icon"><icon name="gauge" /></span>
-        <span class="link-text"><strong>Норми викладачів</strong><span>Річне навантаження: норма ставки, розподілено, у розкладі, проведено</span></span>
-    </a>
+<div class="dash-grid">
+    <section class="dash-card dash-pairs" aria-labelledby="pairs-title">
+        <header class="dash-card-head">
+            <h2 id="pairs-title">Пари сьогодні</h2>
+            <span class="muted">@Model.TodayTotal.ToString("N0") занять</span>
+        </header>
+        @if (Model.TodayTotal == 0)
+        {
+            <p class="empty">Сьогодні занять за розкладом немає.</p>
+        }
+        else
+        {
+            <div class="chart3d" data-parallax-soft>
+                <div class="chart3d-stage">
+                    @for (var i = 0; i < Model.TodayPairs.Count; i++)
+                    {
+                        var p = Model.TodayPairs[i];
+                        var h = p.Total == 0 ? 4 : 18 + 150.0 * p.Total / Model.TodayMax;
+                        var total = Math.Max(1, p.Total);
+                        var c = 100.0 * p.Conducted / total;
+                        var r = c + 100.0 * p.Replaced / total;
+                        var x = r + 100.0 * p.Cancelled / total;
+                        <div class="bar3d-col" style="--i:@i">
+                            <span class="bar3d-value">@p.Total</span>
+                            <div class="bar3d @(p.Total == 0 ? "is-empty" : "")" style="--h:@P(h)px; --c:@P(c)%; --r:@P(r)%; --x:@P(x)%"
+                                 title="@p.PairNo-а пара, @p.StartsAt.ToString("HH:mm")–@p.EndsAt.ToString("HH:mm"): усього @p.Total; проведено @p.Conducted, заплановано @p.Planned, замін @p.Replaced, скасовано @p.Cancelled">
+                                <span class="f f-front"></span><span class="f f-back"></span><span class="f f-left"></span><span class="f f-right"></span><span class="f f-top"></span>
+                            </div>
+                            <span class="bar3d-label"><strong>@p.PairNo</strong>@p.StartsAt.ToString("HH:mm")</span>
+                        </div>
+                    }
+                </div>
+            </div>
+            <div class="legend">
+                <span><i style="background:var(--ok)"></i>проведено</span>
+                <span><i style="background:var(--accent)"></i>заплановано</span>
+                <span><i style="background:var(--warn)"></i>заміна</span>
+                <span><i style="background:var(--danger)"></i>скасовано</span>
+            </div>
+        }
+    </section>
+
+    <section class="dash-card dash-events" aria-labelledby="events-title">
+        <header class="dash-card-head">
+            <h2 id="events-title">Скасування й заміни сьогодні</h2>
+            @if (Model.TodayEventsTotal > 0) { <span class="badge badge-danger">@Model.TodayEventsTotal</span> }
+        </header>
+        @if (Model.TodayEvents.Count == 0)
+        {
+            <p class="empty">Сьогодні все за розкладом: скасувань і замін немає.</p>
+        }
+        else
+        {
+            <ol class="event-list" data-stagger>
+                @foreach (var e in Model.TodayEvents)
+                {
+                    var cancelled = e.Status == LessonStatuses.Cancelled;
+                    <li class="event @(cancelled ? "is-cancelled" : "is-replaced")">
+                        <span class="event-pair" title="@e.StartsAt.ToString("HH:mm")–@e.EndsAt.ToString("HH:mm")">@e.PairNo</span>
+                        <div class="event-body">
+                            <p class="event-title"><strong>@e.GroupLabel</strong> @e.DisciplineShort <span class="muted">@e.LessonType.ToLower(CultureInfo.CurrentCulture)</span></p>
+                            <p class="event-note">
+                                @if (cancelled)
+                                {
+                                    <span>Скасовано@(e.CancelReason is null ? "" : $": {e.CancelReason}")</span>
+                                }
+                                else
+                                {
+                                    <span>@e.Teacher, замінює @e.Substitute</span>
+                                }
+                            </p>
+                        </div>
+                    </li>
+                }
+            </ol>
+            @if (Model.TodayEventsTotal > Model.TodayEvents.Count)
+            {
+                <p class="hint">Ще @(Model.TodayEventsTotal - Model.TodayEvents.Count) у журналі занять.</p>
+            }
+        }
+        <a class="btn btn-sm dash-more" asp-controller="Journal" asp-action="Index" data-command="Журнал занять на сьогодні"><icon name="journal" />Журнал на сьогодні</a>
+    </section>
+
+    @if (progress is not null)
+    {
+        <section class="dash-card dash-semester" aria-labelledby="semester-title">
+            <header class="dash-card-head">
+                <h2 id="semester-title">Семестр</h2>
+                <span class="muted">@progress.StartsOn.ToString("dd.MM") – @progress.EndsOn.ToString("dd.MM.yyyy")</span>
+            </header>
+            <div class="semester-body">
+                <svg class="ring" viewBox="0 0 120 120" aria-hidden="true" focusable="false">
+                    <circle class="ring-track" cx="60" cy="60" r="52" />
+                    <circle class="ring-value" cx="60" cy="60" r="52"
+                            style="--len:@P(ring); --to:@P(ring * (1 - Model.SemesterShare))" />
+                </svg>
+                <div class="ring-text">
+                    <strong>@(week?.WeekNo.ToString() ?? "—")</strong>
+                    <span>тиждень з @progress.WeeksTotal</span>
+                </div>
+                <dl class="semester-facts">
+                    <div><dt>Минуло</dt><dd>@((Model.SemesterShare * 100).ToString("0")) %</dd></div>
+                    <div><dt>Навчальних тижнів</dt><dd>@progress.TeachingWeeks</dd></div>
+                    <div><dt>До кінця</dt><dd>@Math.Max(0, progress.EndsOn.DayNumber - Model.Today.DayNumber) дн.</dd></div>
+                </dl>
+            </div>
+        </section>
+    }
+
+    <section class="dash-card dash-load" aria-labelledby="load-title">
+        <header class="dash-card-head">
+            <h2 id="load-title">Найбільше навантаження</h2>
+            <a asp-controller="Workload" asp-action="Teachers" class="small">усі викладачі</a>
+        </header>
+        @if (Model.TopLoad.Count == 0)
+        {
+            <p class="empty">Навантаження цього року ще не розподілено.</p>
+        }
+        else
+        {
+            <ul class="load-list" data-stagger>
+                @foreach (var t in Model.TopLoad)
+                {
+                    var css = t.LoadStatus == "понад граничне" ? "limit" : t.LoadStatus == "перевищення норми" ? "over" : "";
+                    var scale = Math.Max(1, t.HardLimitHours);
+                    <li>
+                        <div class="load-who"><strong>@t.ShortName</strong><span class="muted">@t.Commission</span></div>
+                        <div class="meter @css" title="@t.AssignedHours з @t.NormHours год (межа @t.HardLimitHours)">
+                            <span style="width:@P(Math.Min(100, 100.0 * t.AssignedHours / scale))%"></span>
+                            <i class="norm" style="left:@P(100.0 * t.NormHours / scale)%"></i>
+                        </div>
+                        <span class="load-pct">@t.LoadPct.ToString("0") %</span>
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+
     @if (Model.IsAdmin)
     {
-        <a asp-controller="Users" asp-action="Index">
-            <span class="link-icon"><icon name="users" /></span>
-            <span class="link-text"><strong>Користувачі</strong><span>Облікові записи п'яти ролей: прив'язка до викладача чи групи, блокування, паролі</span></span>
-        </a>
-        <a asp-controller="History" asp-action="Index">
-            <span class="link-icon"><icon name="history" /></span>
-            <span class="link-text"><strong>Історія змін</strong><span>Аудит навантаження, розкладу, журналу й облікових записів: хто, коли і що змінив</span></span>
-        </a>
-        <a asp-controller="Analysis" asp-action="Index">
-            <span class="link-icon"><icon name="chart" /></span>
-            <span class="link-text"><strong>Аналіз запитів</strong><span>Плани EXPLAIN (ANALYZE, BUFFERS) до і після оптимізації</span></span>
-        </a>
+        <section class="dash-card dash-changes" aria-labelledby="changes-title">
+            <header class="dash-card-head">
+                <h2 id="changes-title">Останні зміни</h2>
+                <a asp-controller="History" asp-action="Index" class="small">уся історія</a>
+            </header>
+            @if (Model.RecentChanges.Count == 0)
+            {
+                <p class="empty">Змін із вебзастосунку ще не було.</p>
+            }
+            else
+            {
+                <ol class="change-list" data-stagger>
+                    @foreach (var r in Model.RecentChanges)
+                    {
+                        <li>
+                            <span class="change-time">@r.ChangedAt.ToLocalTime().ToString(r.ChangedAt.ToLocalTime().Date == Model.Today.ToDateTime(TimeOnly.MinValue) ? "HH:mm" : "dd.MM HH:mm")</span>
+                            <div>
+                                <p><span class="mono">@r.AppUser</span> @r.OperationName.ToLower(CultureInfo.CurrentCulture): @r.TableTitle.ToLower(CultureInfo.CurrentCulture)</p>
+                                <p class="muted small">@(r.Subject ?? $"#{r.RowId}")</p>
+                            </div>
+                        </li>
+                    }
+                </ol>
+            }
+        </section>
     }
 </div>
-<p class="hint">Швидкий перехід до будь-якого розділу: <kbd>Ctrl</kbd> <kbd>K</kbd> або <kbd>/</kbd>.</p>

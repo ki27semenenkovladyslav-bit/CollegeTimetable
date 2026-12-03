@@ -1,3 +1,4 @@
+@inject UiData Ui
 @{
     var controller = ViewContext.RouteData.Values["controller"]?.ToString();
     var action = ViewContext.RouteData.Values["action"]?.ToString();
@@ -6,11 +7,18 @@
     var displayName = User.DisplayName();
     var initials = string.Concat(displayName.Split(new[] { ' ', ',', '.' }, StringSplitOptions.RemoveEmptyEntries)
         .Take(2).Select(w => char.ToUpper(w[0], System.Globalization.CultureInfo.CurrentCulture)));
+    var mode = Context.Request.Query["mode"].ToString();
     bool IsActive(string c, string? a = null) =>
         string.Equals(controller, c, StringComparison.OrdinalIgnoreCase)
         && (a is null || string.Equals(action, a, StringComparison.OrdinalIgnoreCase));
     string Active(string c, string? a = null) => IsActive(c, a) ? "active" : "";
     string? Current(string c, string? a = null) => IsActive(c, a) ? "page" : null;
+    // Підрозділ за режимом сітки (?mode=Group|Teacher|Classroom; без параметра — Group)
+    string SubActive(string c, string m) =>
+        IsActive(c) && (string.Equals(mode, m, StringComparison.OrdinalIgnoreCase) || (mode.Length == 0 && m == "Group")) ? "active" : "";
+    string Open(string c) => IsActive(c) ? "is-open" : "";
+    string Expanded(string c) => IsActive(c) ? "true" : "false";
+    var counters = signedIn && role.IsStaff() ? await Ui.CountersAsync() : null;
 }
 <!DOCTYPE html>
 <html lang="uk" data-theme="light">
@@ -45,9 +53,9 @@
                 <a class="brand" asp-controller="Home" asp-action="Index" title="Розклад коледжу">
                     <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
                         <rect class="bm-bg" x="0.5" y="0.5" width="31" height="31" rx="9" />
-                        <rect class="bm-cell" x="7" y="7" width="5" height="5" rx="1.2" /><rect class="bm-cell" x="13.5" y="7" width="5" height="5" rx="1.2" /><rect class="bm-cell" x="20" y="7" width="5" height="5" rx="1.2" />
-                        <rect class="bm-cell" x="7" y="13.5" width="5" height="5" rx="1.2" /><rect class="bm-now" x="13.5" y="13.5" width="5" height="5" rx="1.2" /><rect class="bm-cell" x="20" y="13.5" width="5" height="5" rx="1.2" />
-                        <rect class="bm-cell" x="7" y="20" width="5" height="5" rx="1.2" /><rect class="bm-cell" x="13.5" y="20" width="5" height="5" rx="1.2" /><rect class="bm-cell" x="20" y="20" width="5" height="5" rx="1.2" />
+                        <rect class="bm-cell" style="--i:0" x="7" y="7" width="5" height="5" rx="1.2" /><rect class="bm-cell" style="--i:1" x="13.5" y="7" width="5" height="5" rx="1.2" /><rect class="bm-cell" style="--i:2" x="20" y="7" width="5" height="5" rx="1.2" />
+                        <rect class="bm-cell" style="--i:3" x="7" y="13.5" width="5" height="5" rx="1.2" /><rect class="bm-now" x="13.5" y="13.5" width="5" height="5" rx="1.2" /><rect class="bm-cell" style="--i:4" x="20" y="13.5" width="5" height="5" rx="1.2" />
+                        <rect class="bm-cell" style="--i:5" x="7" y="20" width="5" height="5" rx="1.2" /><rect class="bm-cell" style="--i:6" x="13.5" y="20" width="5" height="5" rx="1.2" /><rect class="bm-cell" style="--i:7" x="20" y="20" width="5" height="5" rx="1.2" />
                     </svg>
                     <span class="brand-text"><strong>Розклад</strong><span>коледжу</span></span>
                 </a>
@@ -57,51 +65,126 @@
             </div>
 
             @* Меню відповідає ролі; ті самі межі закривають політики [Authorize] і права ролі БД *@
-            <nav class="side-nav">
+            <nav class="side-nav" aria-label="Розділи">
                 @switch (role)
                 {
                     case AppRole.Teacher:
                         <div class="nav-group">
-                            <a asp-controller="Cabinet" asp-action="Index" class="@Active("Cabinet")" aria-current="@Current("Cabinet")" title="Мій кабінет"><icon name="briefcase" /><span>Мій кабінет</span></a>
+                            <p class="nav-heading">Викладач</p>
+                            <div class="nav-item is-open">
+                                <div class="nav-row">
+                                    <a asp-controller="Cabinet" asp-action="Index" class="nav-link @Active("Cabinet")" aria-current="@Current("Cabinet")" title="Мій кабінет"><icon name="briefcase" /><span>Мій кабінет</span></a>
+                                    <button type="button" class="nav-toggle" data-nav-toggle aria-expanded="true" title="Розділи кабінету"><icon name="chevron-down" /></button>
+                                </div>
+                                <div class="nav-sub"><div class="nav-sub-inner">
+                                    <a href="@Url.Action("Index", "Cabinet")#week" data-anchor>Розклад на тиждень</a>
+                                    <a href="@Url.Action("Index", "Cabinet")#journal" data-anchor>Журнал тижня</a>
+                                    <a href="@Url.Action("Index", "Cabinet")#load" data-anchor>Моє навантаження</a>
+                                </div></div>
+                            </div>
+                            <a asp-controller="Cabinet" asp-action="Ics" class="nav-link" title="Тиждень у календар (.ics)" data-command="Експортувати тиждень у календар (.ics)"><icon name="download" /><span>Календар (.ics)</span></a>
                         </div>
                         break;
                     case AppRole.Student:
                         <div class="nav-group">
-                            <a asp-controller="Student" asp-action="Index" class="@Active("Student")" aria-current="@Current("Student")" title="Моя група"><icon name="cap" /><span>Моя група</span></a>
+                            <p class="nav-heading">Студент</p>
+                            <div class="nav-item is-open">
+                                <div class="nav-row">
+                                    <a asp-controller="Student" asp-action="Index" class="nav-link @Active("Student")" aria-current="@Current("Student")" title="Моя група"><icon name="cap" /><span>Моя група</span></a>
+                                    <button type="button" class="nav-toggle" data-nav-toggle aria-expanded="true" title="Розділи сторінки групи"><icon name="chevron-down" /></button>
+                                </div>
+                                <div class="nav-sub"><div class="nav-sub-inner">
+                                    <a href="@Url.Action("Index", "Student")#week" data-anchor>Розклад на тиждень</a>
+                                    <a href="@Url.Action("Index", "Student")#disciplines" data-anchor>Дисципліни й викладачі</a>
+                                </div></div>
+                            </div>
+                            <a asp-controller="Student" asp-action="Ics" class="nav-link" title="Тиждень у календар (.ics)" data-command="Експортувати тиждень у календар (.ics)"><icon name="download" /><span>Календар (.ics)</span></a>
                         </div>
                         break;
                     case AppRole.Viewer:
                         <div class="nav-group">
-                            <a asp-controller="Timetable" asp-action="Index" class="@Active("Timetable")" aria-current="@Current("Timetable")" title="Розклад"><icon name="calendar" /><span>Розклад</span></a>
+                            <p class="nav-heading">Розклад</p>
+                            <div class="nav-item is-open">
+                                <div class="nav-row">
+                                    <a asp-controller="Timetable" asp-action="Index" class="nav-link @Active("Timetable")" aria-current="@Current("Timetable")" title="Розклад"><icon name="calendar" /><span>Розклад</span></a>
+                                    <button type="button" class="nav-toggle" data-nav-toggle aria-expanded="true" title="Підрозділи розкладу"><icon name="chevron-down" /></button>
+                                </div>
+                                <div class="nav-sub"><div class="nav-sub-inner">
+                                    <a asp-controller="Timetable" asp-action="Index" asp-route-mode="Group" class="@SubActive("Timetable", "Group")">Групи</a>
+                                    <a asp-controller="Timetable" asp-action="Index" asp-route-mode="Classroom" class="@SubActive("Timetable", "Classroom")">Аудиторії</a>
+                                </div></div>
+                            </div>
                         </div>
                         break;
                     default:
                         <div class="nav-group">
                             <p class="nav-heading">Навчальна частина</p>
-                            <a asp-controller="Home" asp-action="Index" class="@Active("Home")" aria-current="@Current("Home")" title="Огляд"><icon name="home" /><span>Огляд</span></a>
-                            <a asp-controller="Timetable" asp-action="Index" class="@Active("Timetable")" aria-current="@Current("Timetable")" title="Розклад"><icon name="calendar" /><span>Розклад</span></a>
-                            <a asp-controller="Journal" asp-action="Index" class="@Active("Journal")" aria-current="@Current("Journal")" title="Журнал занять"><icon name="journal" /><span>Журнал занять</span></a>
-                            <a asp-controller="Workload" asp-action="Index" class="@Active("Workload", "Index")" aria-current="@Current("Workload", "Index")" title="Навантаження"><icon name="scale" /><span>Навантаження</span></a>
-                            <a asp-controller="Workload" asp-action="Teachers" class="@Active("Workload", "Teachers")" aria-current="@Current("Workload", "Teachers")" title="Норми викладачів"><icon name="gauge" /><span>Норми викладачів</span></a>
+                            <a asp-controller="Home" asp-action="Index" class="nav-link @Active("Home")" aria-current="@Current("Home")" title="Огляд дня й семестру"><icon name="home" /><span>Огляд</span></a>
+                            <div class="nav-item @Open("Timetable")">
+                                <div class="nav-row">
+                                    <a asp-controller="Timetable" asp-action="Index" class="nav-link @Active("Timetable")" aria-current="@Current("Timetable")" title="Розклад"><icon name="calendar" /><span>Розклад</span></a>
+                                    <button type="button" class="nav-toggle" data-nav-toggle aria-expanded="@Expanded("Timetable")" title="Підрозділи розкладу"><icon name="chevron-down" /></button>
+                                </div>
+                                <div class="nav-sub"><div class="nav-sub-inner">
+                                    <a asp-controller="Timetable" asp-action="Index" asp-route-mode="Group" class="@SubActive("Timetable", "Group")">Групи</a>
+                                    <a asp-controller="Timetable" asp-action="Index" asp-route-mode="Teacher" class="@SubActive("Timetable", "Teacher")">Викладачі</a>
+                                    <a asp-controller="Timetable" asp-action="Index" asp-route-mode="Classroom" class="@SubActive("Timetable", "Classroom")">Аудиторії</a>
+                                </div></div>
+                            </div>
+                            <div class="nav-item @Open("Journal")">
+                                <div class="nav-row">
+                                    <a asp-controller="Journal" asp-action="Index" class="nav-link @Active("Journal")" aria-current="@Current("Journal")" title="Журнал занять">
+                                        <icon name="journal" /><span>Журнал занять</span>
+                                        @if (counters is { TodayEvents: > 0 } c1)
+                                        {
+                                            <span class="nav-count is-danger" title="Скасувань і замін сьогодні">@c1.TodayEvents</span>
+                                        }
+                                    </a>
+                                    <button type="button" class="nav-toggle" data-nav-toggle aria-expanded="@Expanded("Journal")" title="Підрозділи журналу"><icon name="chevron-down" /></button>
+                                </div>
+                                <div class="nav-sub"><div class="nav-sub-inner">
+                                    <a asp-controller="Journal" asp-action="Index" asp-route-mode="Group" class="@SubActive("Journal", "Group")">За групами</a>
+                                    <a asp-controller="Journal" asp-action="Index" asp-route-mode="Teacher" class="@SubActive("Journal", "Teacher")">За викладачами</a>
+                                </div></div>
+                            </div>
+                            <a asp-controller="Workload" asp-action="Index" class="nav-link @Active("Workload", "Index")" aria-current="@Current("Workload", "Index")" title="Розподіл навантаження">
+                                <icon name="scale" /><span>Навантаження</span>
+                                @if (counters is { UnassignedItems: > 0 } c2)
+                                {
+                                    <span class="nav-count is-warn" title="Рядків плану без повного розподілу">@c2.UnassignedItems</span>
+                                }
+                            </a>
+                            <a asp-controller="Workload" asp-action="Teachers" class="nav-link @Active("Workload", "Teachers")" aria-current="@Current("Workload", "Teachers")" title="Норми викладачів">
+                                <icon name="gauge" /><span>Норми викладачів</span>
+                                @if (counters is { TeachersOverNorm: > 0 } c3)
+                                {
+                                    <span class="nav-count is-warn" title="Викладачів понад норму ставки">@c3.TeachersOverNorm</span>
+                                }
+                            </a>
                         </div>
                         @if (role == AppRole.Admin)
                         {
                             <div class="nav-group">
                                 <p class="nav-heading">Довідники</p>
-                                <a asp-controller="Teachers" asp-action="Index" class="@Active("Teachers")" aria-current="@Current("Teachers")" title="Викладачі"><icon name="teacher" /><span>Викладачі</span></a>
-                                <a asp-controller="Groups" asp-action="Index" class="@Active("Groups")" aria-current="@Current("Groups")" title="Групи"><icon name="cap" /><span>Групи</span></a>
-                                <a asp-controller="Classrooms" asp-action="Index" class="@Active("Classrooms")" aria-current="@Current("Classrooms")" title="Аудиторії"><icon name="door" /><span>Аудиторії</span></a>
-                                <a asp-controller="Disciplines" asp-action="Index" class="@Active("Disciplines")" aria-current="@Current("Disciplines")" title="Дисципліни"><icon name="book" /><span>Дисципліни</span></a>
+                                <a asp-controller="Teachers" asp-action="Index" class="nav-link @Active("Teachers")" aria-current="@Current("Teachers")" title="Викладачі"><icon name="teacher" /><span>Викладачі</span></a>
+                                <a asp-controller="Groups" asp-action="Index" class="nav-link @Active("Groups")" aria-current="@Current("Groups")" title="Групи"><icon name="cap" /><span>Групи</span></a>
+                                <a asp-controller="Classrooms" asp-action="Index" class="nav-link @Active("Classrooms")" aria-current="@Current("Classrooms")" title="Аудиторії"><icon name="door" /><span>Аудиторії</span></a>
+                                <a asp-controller="Disciplines" asp-action="Index" class="nav-link @Active("Disciplines")" aria-current="@Current("Disciplines")" title="Дисципліни"><icon name="book" /><span>Дисципліни</span></a>
                             </div>
                             <div class="nav-group">
                                 <p class="nav-heading">Адміністрування</p>
-                                <a asp-controller="Users" asp-action="Index" class="@Active("Users")" aria-current="@Current("Users")" title="Користувачі"><icon name="users" /><span>Користувачі</span></a>
-                                <a asp-controller="History" asp-action="Index" class="@Active("History")" aria-current="@Current("History")" title="Історія змін"><icon name="history" /><span>Історія змін</span></a>
-                                <a asp-controller="Analysis" asp-action="Index" class="@Active("Analysis")" aria-current="@Current("Analysis")" title="Аналіз запитів"><icon name="chart" /><span>Аналіз запитів</span></a>
+                                <a asp-controller="Users" asp-action="Index" class="nav-link @Active("Users")" aria-current="@Current("Users")" title="Користувачі"><icon name="users" /><span>Користувачі</span></a>
+                                <a asp-controller="History" asp-action="Index" class="nav-link @Active("History")" aria-current="@Current("History")" title="Історія змін"><icon name="history" /><span>Історія змін</span></a>
+                                <a asp-controller="Analysis" asp-action="Index" class="nav-link @Active("Analysis")" aria-current="@Current("Analysis")" title="Аналіз запитів"><icon name="chart" /><span>Аналіз запитів</span></a>
                             </div>
                         }
                         break;
                 }
+                @* Нещодавні сторінки — з localStorage (ui.js), лише цей браузер *@
+                <div class="nav-group nav-recent" data-recent hidden>
+                    <p class="nav-heading">Нещодавні</p>
+                    <div class="nav-recent-list" data-recent-list></div>
+                </div>
             </nav>
 
             <vc:bell />
@@ -175,6 +258,7 @@ else
 }
 <div class="toasts" data-toasts aria-live="polite"></div>
 <script src="~/js/ui.js" asp-append-version="true"></script>
+<script src="~/js/fx.js" asp-append-version="true"></script>
 <script src="~/js/site.js" asp-append-version="true"></script>
 @await RenderSectionAsync("Scripts", required: false)
 </body>
