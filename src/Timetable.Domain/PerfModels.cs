@@ -28,3 +28,14 @@ public sealed class PerfVariant
     public string? TopNode { get; init; }
     public string? Objects { get; init; }
 }
+
+/// <summary>Підсумок знімка pg_stat_statements запитів застосунку (perf.statement_snapshot).</summary>
+public sealed class PlanCacheSnapshot
+{
+    public string Label { get; init; } = "";
+    public DateTime TakenAt { get; init; }
+    public long Calls { get; init; }
+    public long Plans { get; init; }
+    public decimal PlanMs { get; init; }
+    public decimal ExecMs { get; init; }
+}

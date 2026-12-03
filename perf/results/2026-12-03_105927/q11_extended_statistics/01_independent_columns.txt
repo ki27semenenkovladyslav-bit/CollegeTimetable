@@ -1,0 +1,54 @@
+Limit  (cost=21467.69..21467.74 rows=20 width=32) (actual time=62.960..63.895 rows=20.00 loops=1)
+  Buffers: shared hit=201320 read=6829
+  I/O Timings: shared read=1.851
+  ->  Sort  (cost=21467.69..21468.99 rows=517 width=32) (actual time=62.959..63.893 rows=20.00 loops=1)
+        Sort Key: (count(*)) DESC, t.short_name
+        Sort Method: top-N heapsort  Memory: 27kB
+        Buffers: shared hit=201320 read=6829
+        I/O Timings: shared read=1.851
+        ->  Finalize GroupAggregate  (cost=21285.34..21453.94 rows=517 width=32) (actual time=60.750..63.846 rows=330.00 loops=1)
+              Group Key: t.short_name
+              Buffers: shared hit=201317 read=6829
+              I/O Timings: shared read=1.851
+              ->  Gather Merge  (cost=21285.34..21442.56 rows=1241 width=32) (actual time=60.728..63.740 rows=990.00 loops=1)
+                    Workers Planned: 2
+                    Workers Launched: 2
+                    Buffers: shared hit=201317 read=6829
+                    I/O Timings: shared read=1.851
+                    ->  Partial GroupAggregate  (cost=20285.32..20299.30 rows=517 width=32) (actual time=55.474..57.461 rows=330.00 loops=3)
+                          Group Key: t.short_name
+                          Buffers: shared hit=201317 read=6829
+                          I/O Timings: shared read=1.851
+                          ->  Sort  (cost=20285.32..20288.26 rows=1174 width=24) (actual time=55.458..56.095 rows=21982.00 loops=3)
+                                Sort Key: t.short_name
+                                Sort Method: quicksort  Memory: 1379kB
+                                Buffers: shared hit=201317 read=6829
+                                I/O Timings: shared read=1.851
+                                Worker 0:  Sort Method: quicksort  Memory: 1406kB
+                                Worker 1:  Sort Method: quicksort  Memory: 1385kB
+                                ->  Hash Join  (cost=37.02..20225.46 rows=1174 width=24) (actual time=22.468..45.753 rows=21982.00 loops=3)
+                                      Hash Cond: (sl.teacher_id = t.id)
+                                      Buffers: shared hit=201299 read=6829
+                                      I/O Timings: shared read=1.851
+                                      ->  Nested Loop  (cost=0.29..20185.64 rows=1174 width=4) (actual time=22.284..43.089 rows=21982.00 loops=3)
+                                            Buffers: shared hit=201224 read=6829
+                                            I/O Timings: shared read=1.851
+                                            ->  Parallel Seq Scan on lesson_occurrence o  (cost=0.00..19212.90 rows=1174 width=4) (actual time=22.247..25.814 rows=21982.00 loops=3)
+                                                  Filter: ((lesson_date >= '2026-12-03'::date) AND (status = 'planned'::lesson_status))
+                                                  Rows Removed by Filter: 458013
+                                                  Buffers: shared hit=3384 read=6829
+                                                  I/O Timings: shared read=1.851
+                                            ->  Index Scan using pk_schedule_slot on schedule_slot sl  (cost=0.29..0.83 rows=1 width=8) (actual time=0.001..0.001 rows=1.00 loops=65946)
+                                                  Index Cond: (id = o.slot_id)
+                                                  Index Searches: 65946
+                                                  Buffers: shared hit=197840
+                                      ->  Hash  (cost=30.21..30.21 rows=521 width=28) (actual time=0.167..0.168 rows=521.00 loops=3)
+                                            Buckets: 1024  Batches: 1  Memory Usage: 40kB
+                                            Buffers: shared hit=75
+                                            ->  Seq Scan on teacher t  (cost=0.00..30.21 rows=521 width=28) (actual time=0.024..0.100 rows=521.00 loops=3)
+                                                  Buffers: shared hit=75
+Settings: effective_cache_size = '1GB', random_page_cost = '1.1', search_path = 'timetable, ext, public'
+Planning:
+  Buffers: shared hit=494
+Planning Time: 0.880 ms
+Execution Time: 64.056 ms

@@ -66,6 +66,16 @@ CREATE TABLE workload_assignment (
 CREATE INDEX ix_wa_teacher_semester ON workload_assignment (teacher_id, semester_id) INCLUDE (hours);
 CREATE INDEX ix_wa_semester ON workload_assignment (semester_id);
 COMMENT ON TABLE  workload_assignment IS 'Педагогічне навантаження: закріплення годин рядка плану (або підгрупи) за викладачем';
+
+-- Розширена статистика (perf: Q11): семестр і група залежні — група навчається лише у 8 семестрах
+-- із 26, тож добуток окремих вибірковостей недооцінює «план / навантаження групи в семестрі» вчетверо.
+-- MCV на 10 000 значень охоплює всі ~6 тис. пар (семестр, група) — оцінка стає точною.
+CREATE STATISTICS st_ci_semester_group (mcv) ON semester_id, group_id FROM curriculum_item;
+ALTER STATISTICS st_ci_semester_group SET STATISTICS 10000;
+COMMENT ON STATISTICS st_ci_semester_group IS 'Спільний розподіл (семестр, група) рядків навчального плану';
+CREATE STATISTICS st_wa_semester_group (mcv) ON semester_id, group_id FROM workload_assignment;
+ALTER STATISTICS st_wa_semester_group SET STATISTICS 10000;
+COMMENT ON STATISTICS st_wa_semester_group IS 'Спільний розподіл (семестр, група) закріплень навантаження';
 COMMENT ON COLUMN workload_assignment.subgroup_no IS 'NULL — заняття для всієї групи; 1 або 2 — для підгрупи';
 COMMENT ON COLUMN workload_assignment.semester_id IS 'Денормалізовано з curriculum_item (узгодженість гарантує складений FK)';
 COMMENT ON COLUMN workload_assignment.group_id    IS 'Денормалізовано з curriculum_item (узгодженість гарантує складений FK)';

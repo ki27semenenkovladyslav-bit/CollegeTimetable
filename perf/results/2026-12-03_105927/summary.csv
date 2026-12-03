@@ -1,0 +1,5 @@
+run_id,query_code,variant,median_ms,min_ms,max_ms,cold_ms,planning_ms,shared_hit,cold_shared_read,temp_written,actual_rows,top_node
+6,q11_extended_statistics,01_independent_columns,66.965,63.323,73.677,69.367,0.923,200756,10340,0,20.00,Limit
+6,q11_extended_statistics,02_dependencies,62.22,59.392,67.167,71.740,1.133,200756,10340,0,20.00,Limit
+6,q11_extended_statistics,03_mcv_default_target,71.84,64.969,77.756,74.866,0.914,200756,10340,0,20.00,Limit
+6,q11_extended_statistics,04_mcv_target_10000,47.017,42.376,53.550,59.501,1.323,3985,11307,0,20.00,Limit

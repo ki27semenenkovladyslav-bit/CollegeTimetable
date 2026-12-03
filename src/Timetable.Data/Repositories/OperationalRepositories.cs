@@ -213,6 +213,18 @@ public sealed class PerfRepository(UnitOfWork uow) : RepositoryBase(uow)
             ORDER BY v.query_code, v.variant
             """, new { runId }, ct);
 
+    /// <summary>Підсумки знімків pg_stat_statements застосунку (якщо їх уже робили perf/app_snapshot.sh).</summary>
+    public async Task<IReadOnlyList<PlanCacheSnapshot>> PlanCacheAsync(CancellationToken ct = default) =>
+        await ScalarAsync<bool>("SELECT to_regclass('perf.statement_snapshot') IS NOT NULL", ct: ct)
+            ? await QueryAsync<PlanCacheSnapshot>("""
+                SELECT label, max(taken_at) AS taken_at, sum(calls)::bigint AS calls, sum(plans)::bigint AS plans,
+                       round(sum(total_plan_ms), 1) AS plan_ms, round(sum(total_exec_ms), 1) AS exec_ms
+                FROM perf.statement_snapshot
+                GROUP BY label
+                ORDER BY label
+                """, ct: ct)
+            : [];
+
     /// <summary>План «теплого» запуску, найближчого до медіани (EXPLAIN … FORMAT JSON).</summary>
     public Task<string?> PlanAsync(long runId, string queryCode, string variant, CancellationToken ct = default) =>
         QuerySingleOrDefaultAsync<string>("""

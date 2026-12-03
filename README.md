@@ -78,7 +78,7 @@ dotnet run --project src/Timetable.Web --launch-profile http     # http://localh
 | `db/schema/` | DDL: домени, 22 таблиці, обмеження `CHECK / UNIQUE / FK / EXCLUDE`, 40 функцій, 21 тригер, 13 представлень, 5 ролей застосунку, RLS журналу |
 | `db/seed/` | довідники, словники ПІБ, шаблони навчальних планів 8 спеціальностей, генератор `seed.generate('small' \| 'large')` |
 | `db/tests/` | 197 SQL-тестів бізнес-правил і прав ролей (власний мінімальний фреймворк) |
-| `perf/` | лабораторія оптимізації: 10 запитів × 2–4 варіанти (Q7–Q9 — запити вебзастосунку під ролями, зокрема RLS; Q10 — секціонування й відсікання секцій), автоматичні заміри, звіти |
+| `perf/` | лабораторія оптимізації: 11 запитів × 2–4 варіанти (Q7–Q9 — запити вебзастосунку під ролями, зокрема RLS; Q10 — секціонування; Q11 — розширена статистика), кеш планів застосунку (`app_snapshot.sh` + `scripts/app-workload.ps1`), автоматичні заміри, звіти |
 | `src/` | `Timetable.Domain` (моделі), `Timetable.Data` (Npgsql + Dapper, Repository / Unit of Work), `Timetable.Web` (MVC) |
 | `docs/` | [проєктування БД](docs/database-design.md), [коди помилок](docs/error-codes.md), [звіт з оптимізації](docs/perf-report.md) |
 | `scripts/` | PowerShell-обгортки: перебудова БД, тести, psql, заміри |

@@ -53,6 +53,10 @@ CREATE TABLE schedule_slot (
         semester_id WITH =, classroom_id WITH =, day_of_week WITH =, pair_no WITH =, weeks WITH &&)
 );
 CREATE INDEX ix_slot_workload ON schedule_slot (workload_id);
+-- Розширена статистика (perf: Q11): семестр і група залежні (див. 30_planning.sql)
+CREATE STATISTICS st_slot_semester_group (mcv) ON semester_id, group_id FROM schedule_slot;
+ALTER STATISTICS st_slot_semester_group SET STATISTICS 10000;
+COMMENT ON STATISTICS st_slot_semester_group IS 'Спільний розподіл (семестр, група) слотів розкладу';
 COMMENT ON TABLE  schedule_slot IS 'Слот розкладу на семестр; конфлікти викладача/групи/аудиторії виключені обмеженнями EXCLUDE';
 COMMENT ON COLUMN schedule_slot.weeks       IS '[1,3) щотижня, [1,2) чисельник, [2,3) знаменник';
 COMMENT ON COLUMN schedule_slot.subgroups   IS '[1,3) вся група, [1,2) підгрупа 1, [2,3) підгрупа 2 (з навантаження)';
@@ -90,6 +94,13 @@ CREATE INDEX ix_occurrence_substitute ON lesson_occurrence (substitute_teacher_i
     WHERE substitute_teacher_id IS NOT NULL;
 COMMENT ON TABLE  lesson_occurrence IS 'Журнал занять (факт): дата, статус, заміна викладача';
 COMMENT ON COLUMN lesson_occurrence.substitute_teacher_id IS 'Викладач, що провів заняття замість запланованого (лише для статусу replaced)';
+-- Розширена статистика (perf: Q11): статус і дата залежні — «заплановано» буває лише в заняттях,
+-- що ще не відбулися. Без неї «заплановані від дати» недооцінюються в 54 рази, «заплановані в минулому»
+-- переоцінюються з 0 до 26 тис. Комбінацій (статус, дата) ~6 тис.: MCV на 100 значень (за замовчуванням)
+-- їх не вміщує, на 10 000 — охоплює повністю.
+CREATE STATISTICS st_occurrence_status_date (mcv) ON status, lesson_date FROM lesson_occurrence;
+ALTER STATISTICS st_occurrence_status_date SET STATISTICS 10000;
+COMMENT ON STATISTICS st_occurrence_status_date IS 'Спільний розподіл (статус, дата) занять журналу';
 
 -- ---------------------------------------------------------------------
 -- Журнал змін навантаження та розкладу (заповнюють statement-level тригери

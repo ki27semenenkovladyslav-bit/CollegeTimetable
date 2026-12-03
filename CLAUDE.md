@@ -48,7 +48,7 @@ docker compose up -d                      # PostgreSQL 18 на 127.0.0.1:5433 (�
   розширення (btree_gist, pg_trgm, pg_stat_statements, pg_buffercache) — у схемі `ext`.
 - Колація бази — ICU `uk-UA` (правильний порядок Є, І, Ї, Ґ).
 - Ідентифікатори — англійською `snake_case`; описи — `COMMENT ON` українською.
-- PK — `id` (identity), FK — `<entity>_id`. Імена: `pk_ / fk_ / uq_ / ck_ / ex_ (EXCLUDE) / ix_`,
+- PK — `id` (identity), FK — `<entity>_id`. Імена: `pk_ / fk_ / uq_ / ck_ / ex_ (EXCLUDE) / ix_ / st_ (CREATE STATISTICS)`,
   тригери `trg_`, функції `fn_`, тригерні функції `fn_trg_`.
 - Об'єкти створює роль `tt_owner` (`SET ROLE` у `build.sql`). П'ять ролей застосунку:
   `tt_viewer ⊂ tt_student, tt_teacher, tt_dispatcher`, `tt_dispatcher ⊂ tt_admin`; логіни `tt_app`
@@ -93,6 +93,8 @@ docker compose up -d                      # PostgreSQL 18 на 127.0.0.1:5433 (�
   `MatchNamesWithUnderscores`); `Timetable.Data` — Npgsql 10 + Dapper, `UnitOfWork` і репозиторії з
   відкритим SQL; `Timetable.Web` — ASP.NET Core MVC (`net10.0`), cookie-автентифікація.
 - Пакети — лінійки .NET 10 (Npgsql 10.x). Npgsql 11 тягне залежності .NET 11 — не оновлювати.
+- Автопідготовка запитів Npgsql (кеш планів): `Database:MaxAutoPrepare` / `AutoPrepareMinUsages` в
+  `appsettings.json`; 0 — вимкнено (для порівняльних замірів, `perf/app_snapshot.sh`).
 - `UnitOfWork`: одна транзакція на запит; на старті — `SET LOCAL ROLE tt_<роль>` і
   `set_config('timetable.app_user', <логін>)` (аудит). Зміни — лише через `ExecuteGuardedAsync` /
   `ScalarGuardedAsync` (SAVEPOINT): після відмови БД транзакція придатна для подальших запитів.

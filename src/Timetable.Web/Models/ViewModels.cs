@@ -305,6 +305,7 @@ public sealed class AnalysisPageModel
     public IReadOnlyList<PerfRun> Runs { get; init; } = [];
     public PerfRun? Run { get; init; }
     public IReadOnlyList<PerfVariant> Variants { get; init; } = [];
+    public IReadOnlyList<PlanCacheSnapshot> PlanCache { get; init; } = [];
 
     public IEnumerable<IGrouping<string, PerfVariant>> Queries => Variants.GroupBy(v => v.QueryCode);
 }

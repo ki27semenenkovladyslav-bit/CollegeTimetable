@@ -11,7 +11,12 @@
         ["q3_group_gaps"] = "Q3. «Вікна» в розкладі груп (віконна функція)",
         ["q4_journal_paging"] = "Q4. Сторінка журналу занять (пагінація)",
         ["q5_semester_stats_brin"] = "Q5. Статистика журналу за семестр (BRIN проти B-tree)",
-        ["q6_scalar_function"] = "Q6. Години в розкладі: функція в рядку та оцінки кардинальності"
+        ["q6_scalar_function"] = "Q6. Години в розкладі: функція в рядку та оцінки кардинальності",
+        ["q7_rls_policy"] = "Q7. Row-level security у плані виконання",
+        ["q8_teacher_week"] = "Q8. Тиждень викладача: межі злиття підзапитів і LATERAL",
+        ["q9_teacher_load"] = "Q9. Навантаження одного викладача: фільтр поверх агрегату",
+        ["q10_partition_pruning"] = "Q10. Секціонування: відсікання секцій",
+        ["q11_extended_statistics"] = "Q11. Залежні колонки: розширена статистика"
     };
     string Title(string code) => titles.TryGetValue(code, out var t) ? t : code;
     string Ms(decimal? v) => v is null ? "—" : v.Value >= 100 ? v.Value.ToString("N0") : v.Value.ToString("0.##");
@@ -113,6 +118,36 @@ else
                     <td class="num">@(v.TempWritten is > 0 ? v.TempWritten.Value.ToString("N0") : "—")</td>
                     <td class="small">@v.TopNode</td>
                     <td class="small muted">@(v.Objects ?? "—")</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+        </div>
+    }
+
+    @if (Model.PlanCache.Count > 0)
+    {
+        <h2 id="plan-cache">Кеш планів застосунку</h2>
+        <p class="muted small">
+            Знімки <code>pg_stat_statements</code> для запитів ролей <code>tt_*</code> під однаковим навантаженням
+            (<code>scripts/app-workload.ps1</code>): «планувань» менше, ніж «викликів», коли PostgreSQL бере план із кешу
+            підготовленого запиту (Npgsql <code>Max Auto Prepare</code>). Детально — розділ «Кеш планів» у <code>docs/perf-report.md</code>.
+        </p>
+        <div class="table-wrap">
+        <table>
+            <thead><tr><th>Знімок</th><th class="num">Викликів</th><th class="num">Планувань</th><th class="num">Частка планувань</th>
+                <th class="num">Планування, мс</th><th class="num">Виконання, мс</th><th class="num">Разом, мс</th></tr></thead>
+            <tbody>
+            @foreach (var c in Model.PlanCache)
+            {
+                <tr>
+                    <td class="nowrap">@c.Label <span class="muted small">· @c.TakenAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</span></td>
+                    <td class="num">@c.Calls.ToString("N0")</td>
+                    <td class="num">@c.Plans.ToString("N0")</td>
+                    <td class="num">@(c.Calls == 0 ? "—" : (100.0 * c.Plans / c.Calls).ToString("0.0") + " %")</td>
+                    <td class="num">@Ms(c.PlanMs)</td>
+                    <td class="num">@Ms(c.ExecMs)</td>
+                    <td class="num"><strong>@Ms(c.PlanMs + c.ExecMs)</strong></td>
                 </tr>
             }
             </tbody>

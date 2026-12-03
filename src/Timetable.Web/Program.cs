@@ -27,7 +27,10 @@ builder.Services.Configure<RouteOptions>(o => o.LowercaseUrls = true);
 builder.Services.Configure<WebEncoderOptions>(o => o.TextEncoderSettings = new TextEncoderSettings(UnicodeRanges.All));
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IAppSession, HttpAppSession>();
-builder.Services.AddTimetableData(connectionString);
+// Автопідготовка запитів (кеш планів PostgreSQL) — розділ «Кеш планів» у docs/perf-report.md
+builder.Services.AddTimetableData(connectionString, new DataOptions(
+    builder.Configuration.GetValue<int?>("Database:MaxAutoPrepare"),
+    builder.Configuration.GetValue<int?>("Database:AutoPrepareMinUsages")));
 builder.Services.Configure<PerfOptions>(builder.Configuration.GetSection("Perf"));
 builder.Services.Configure<DemoOptions>(builder.Configuration.GetSection("Demo"));
 

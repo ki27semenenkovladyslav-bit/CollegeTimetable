@@ -210,7 +210,8 @@ public sealed partial class AnalysisController(IUnitOfWork uow, IWebHostEnvironm
             Available = true,
             Runs = runs,
             Run = selected,
-            Variants = selected is null ? [] : await Uow.Perf.SummaryAsync(selected.Id)
+            Variants = selected is null ? [] : await Uow.Perf.SummaryAsync(selected.Id),
+            PlanCache = await Uow.Perf.PlanCacheAsync()
         });
     }
 

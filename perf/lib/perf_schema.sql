@@ -122,6 +122,23 @@ BEGIN
 END;
 $$;
 
+-- Знімки pg_stat_statements для запитів вебзастосунку (ролі tt_*): порівняння режимів роботи
+-- (наприклад, без і з автопідготовкою запитів). Заповнює perf/app_snapshot.sh save <мітка>.
+CREATE TABLE IF NOT EXISTS perf.statement_snapshot (
+    id             bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    label          text        NOT NULL,
+    taken_at       timestamptz NOT NULL DEFAULT now(),
+    queryid        bigint,
+    role           text        NOT NULL,
+    query          text        NOT NULL,
+    calls          bigint      NOT NULL,
+    plans          bigint      NOT NULL,
+    total_plan_ms  numeric     NOT NULL,
+    total_exec_ms  numeric     NOT NULL,
+    rows           bigint      NOT NULL
+);
+COMMENT ON TABLE perf.statement_snapshot IS 'Знімки pg_stat_statements для запитів застосунку (calls / plans / час планування й виконання)';
+
 -- Результати лабораторії — лише адміністратору (сторінка «Аналіз запитів») і аналітиці (MCP)
 REVOKE ALL ON ALL TABLES IN SCHEMA perf FROM tt_viewer;
 REVOKE ALL ON SCHEMA perf FROM tt_viewer;

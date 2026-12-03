@@ -1,0 +1,59 @@
+Limit  (cost=23043.18..23043.23 rows=20 width=32) (actual time=39.593..43.785 rows=20.00 loops=1)
+  Buffers: shared hit=4549 read=6829
+  I/O Timings: shared read=2.209
+  ->  Sort  (cost=23043.18..23044.47 rows=517 width=32) (actual time=39.591..43.781 rows=20.00 loops=1)
+        Sort Key: (count(*)) DESC, t.short_name
+        Sort Method: top-N heapsort  Memory: 27kB
+        Buffers: shared hit=4549 read=6829
+        I/O Timings: shared read=2.209
+        ->  Finalize GroupAggregate  (cost=22873.52..23029.43 rows=517 width=32) (actual time=39.234..43.716 rows=330.00 loops=1)
+              Group Key: t.short_name
+              Buffers: shared hit=4546 read=6829
+              I/O Timings: shared read=2.209
+              ->  Gather Merge  (cost=22873.52..23018.05 rows=1241 width=32) (actual time=39.222..43.590 rows=990.00 loops=1)
+                    Workers Planned: 2
+                    Workers Launched: 2
+                    Buffers: shared hit=4546 read=6829
+                    I/O Timings: shared read=2.209
+                    ->  Sort  (cost=21873.49..21874.78 rows=517 width=32) (actual time=36.320..36.347 rows=330.00 loops=3)
+                          Sort Key: t.short_name
+                          Sort Method: quicksort  Memory: 42kB
+                          Buffers: shared hit=4546 read=6829
+                          I/O Timings: shared read=2.209
+                          Worker 0:  Sort Method: quicksort  Memory: 42kB
+                          Worker 1:  Sort Method: quicksort  Memory: 42kB
+                          ->  Partial HashAggregate  (cost=21845.02..21850.19 rows=517 width=32) (actual time=36.032..36.068 rows=330.00 loops=3)
+                                Group Key: t.short_name
+                                Batches: 1  Memory Usage: 73kB
+                                Buffers: shared hit=4528 read=6829
+                                I/O Timings: shared read=2.209
+                                Worker 0:  Batches: 1  Memory Usage: 73kB
+                                Worker 1:  Batches: 1  Memory Usage: 73kB
+                                ->  Hash Join  (cost=2349.88..21707.63 rows=27478 width=24) (actual time=27.377..33.531 rows=21982.00 loops=3)
+                                      Hash Cond: (sl.teacher_id = t.id)
+                                      Buffers: shared hit=4528 read=6829
+                                      I/O Timings: shared read=2.209
+                                      ->  Parallel Hash Join  (cost=2313.16..21598.19 rows=27478 width=4) (actual time=27.204..31.219 rows=21982.00 loops=3)
+                                            Hash Cond: (o.slot_id = sl.id)
+                                            Buffers: shared hit=4453 read=6829
+                                            I/O Timings: shared read=2.209
+                                            ->  Parallel Seq Scan on lesson_occurrence o  (cost=0.00..19212.90 rows=27478 width=4) (actual time=20.283..21.761 rows=21982.00 loops=3)
+                                                  Filter: ((lesson_date >= '2026-12-03'::date) AND (status = 'planned'::lesson_status))
+                                                  Rows Removed by Filter: 458013
+                                                  Buffers: shared hit=3384 read=6829
+                                                  I/O Timings: shared read=2.209
+                                            ->  Parallel Hash  (cost=1621.96..1621.96 rows=55296 width=8) (actual time=6.458..6.459 rows=31334.33 loops=3)
+                                                  Buckets: 131072  Batches: 1  Memory Usage: 4768kB
+                                                  Buffers: shared hit=1069
+                                                  ->  Parallel Seq Scan on schedule_slot sl  (cost=0.00..1621.96 rows=55296 width=8) (actual time=0.004..2.586 rows=31334.33 loops=3)
+                                                        Buffers: shared hit=1069
+                                      ->  Hash  (cost=30.21..30.21 rows=521 width=28) (actual time=0.159..0.160 rows=521.00 loops=3)
+                                            Buckets: 1024  Batches: 1  Memory Usage: 40kB
+                                            Buffers: shared hit=75
+                                            ->  Seq Scan on teacher t  (cost=0.00..30.21 rows=521 width=28) (actual time=0.014..0.104 rows=521.00 loops=3)
+                                                  Buffers: shared hit=75
+Settings: effective_cache_size = '1GB', random_page_cost = '1.1', search_path = 'timetable, ext, public'
+Planning:
+  Buffers: shared hit=508
+Planning Time: 1.354 ms
+Execution Time: 43.912 ms

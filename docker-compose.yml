@@ -31,6 +31,9 @@ services:
       - shared_preload_libraries=pg_stat_statements
       - -c
       - pg_stat_statements.track=all
+      # Окремо час планування і кількість планувань (calls vs plans) — видно роботу кешу планів
+      - -c
+      - pg_stat_statements.track_planning=on
       # Час операцій вводу-виводу у EXPLAIN (ANALYZE, BUFFERS)
       - -c
       - track_io_timing=on

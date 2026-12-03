@@ -83,3 +83,8 @@ SELECT test.check('Представлення', 'fn_free_rooms повертає 
 SELECT test.check('Представлення', 'v_timetable: людиночитаний розклад',
     (SELECT day_name = 'Понеділок' AND group_code = '1КІ1' AND lesson_type_code = 'LEC' AND classroom = '1-101'
      FROM v_timetable WHERE slot_id = test.id('SL_DB_LEC')));
+
+SELECT test.check('Представлення', 'Розширена статистика MCV (10 000 значень) для залежних колонок: семестр+група, статус+дата',
+    (SELECT count(*) = 4 FROM pg_statistic_ext
+     WHERE stxname IN ('st_ci_semester_group', 'st_wa_semester_group', 'st_slot_semester_group', 'st_occurrence_status_date')
+       AND stxkind = '{m}' AND stxstattarget = 10000));
