@@ -117,6 +117,97 @@
     }
     document.querySelectorAll("[data-sidebar-open]").forEach(function (b) { b.addEventListener("click", openDrawer); });
     document.querySelectorAll("[data-sidebar-close]").forEach(function (b) { b.addEventListener("click", closeDrawer); });
+    window.matchMedia("(min-width: 1001px)").addEventListener("change", function (e) {
+        if (e.matches) {
+            root.removeAttribute("data-drawer");
+        }
+    });
+
+    // ------------------------------------------------------------- адаптивні таблиці: підписи для карток на телефоні
+    document.querySelectorAll("main table:not(.grid)").forEach(function (table) {
+        var head = table.tHead && table.tHead.rows[0];
+        if (!head) {
+            return;
+        }
+        var labels = Array.prototype.map.call(head.cells, function (th) { return th.textContent.replace(/\s+/g, " ").trim(); });
+        Array.prototype.forEach.call(table.tBodies, function (body) {
+            Array.prototype.forEach.call(body.rows, function (tr) {
+                var col = 0;
+                Array.prototype.forEach.call(tr.cells, function (td) {
+                    if (!td.hasAttribute("data-label")) {
+                        td.setAttribute("data-label", labels[col] || "");
+                    }
+                    col += td.colSpan || 1;
+                });
+            });
+        });
+        table.classList.add("table-cards");
+    });
+
+    // ------------------------------------------------------------- сітка розкладу на телефоні: список днів
+    // Будується з тієї самої таблиці (заняття — копії блоків, разом із формами дій); на ширших екранах прихований.
+    document.querySelectorAll("main table.grid").forEach(function (grid) {
+        var wrap = grid.closest(".table-wrap");
+        var headCells = grid.tHead ? Array.prototype.slice.call(grid.tHead.rows[0].cells, 1) : [];
+        if (!wrap || headCells.length === 0) {
+            return;
+        }
+        var agenda = document.createElement("div");
+        agenda.className = "agenda";
+        agenda.setAttribute("data-stagger", "");
+        headCells.forEach(function (th, i) {
+            var day = document.createElement("section");
+            day.className = "agenda-day" + (th.classList.contains("today") ? " today" : "");
+            var head = document.createElement("h3");
+            head.className = "agenda-head";
+            var name = document.createElement("span");
+            name.textContent = th.childNodes[0] ? th.childNodes[0].textContent.trim() : th.textContent.trim();
+            head.appendChild(name);
+            var date = th.querySelector(".muted");
+            if (date) {
+                var d = document.createElement("span");
+                d.className = "muted";
+                d.textContent = date.textContent;
+                head.appendChild(d);
+            }
+            day.appendChild(head);
+            var any = false;
+            Array.prototype.forEach.call(grid.tBodies[0].rows, function (tr) {
+                var cell = tr.cells[i + 1];
+                var lessons = cell ? cell.querySelectorAll(".lesson") : [];
+                if (!lessons.length) {
+                    return;
+                }
+                any = true;
+                var row = document.createElement("div");
+                row.className = "agenda-row";
+                row.setAttribute("data-pair", tr.getAttribute("data-pair") || "");
+                var pair = document.createElement("div");
+                pair.className = "agenda-pair";
+                var no = document.createElement("strong");
+                var pairCell = tr.cells[0];
+                no.textContent = pairCell.querySelector("strong") ? pairCell.querySelector("strong").textContent : "";
+                var time = document.createElement("span");
+                time.textContent = pairCell.textContent.replace(no.textContent, "").trim();
+                pair.appendChild(no);
+                pair.appendChild(time);
+                var box = document.createElement("div");
+                box.className = "agenda-lessons";
+                lessons.forEach(function (lesson) { box.appendChild(lesson.cloneNode(true)); });
+                row.appendChild(pair);
+                row.appendChild(box);
+                day.appendChild(row);
+            });
+            if (!any) {
+                var empty = document.createElement("p");
+                empty.className = "agenda-empty";
+                empty.textContent = "Пар немає";
+                day.appendChild(empty);
+            }
+            agenda.appendChild(day);
+        });
+        wrap.insertAdjacentElement("afterend", agenda);
+    });
 
     // Підрозділи меню: розгорнути / згорнути (анімація висоти — у CSS)
     document.querySelectorAll("[data-nav-toggle]").forEach(function (toggle) {
@@ -137,23 +228,31 @@
         var box = document.querySelector("[data-recent]");
         var list = document.querySelector("[data-recent-list]");
         var h1 = document.querySelector("main h1");
-        if (!box || !list || !h1) {
+        var account = sidebar && sidebar.getAttribute("data-account");
+        if (!box || !list || !h1 || !account) {
             return;
         }
+        // Окремий список для кожного облікового запису: в іншої ролі ті самі сторінки можуть бути недоступні
+        var key = "tt-recent:" + account;
+        try { localStorage.removeItem("tt-recent"); } catch (e) { /* старий спільний список — більше не використовується */ }
         var here = location.pathname + location.search;
         var pick = document.querySelector("main .toolbar select#id, main .toolbar select#group");
         var detail = pick && pick.selectedIndex >= 0 ? pick.options[pick.selectedIndex].text : "";
         var activeLink = document.querySelector(".side-nav .nav-link.active use");
+        var inMenu = !!activeLink;
         var entry = {
             url: here, label: h1.textContent.replace(/\s+/g, " ").trim(), detail: detail,
             icon: activeLink ? activeLink.getAttribute("href") : "#i-history"
         };
         var saved = [];
-        try { saved = JSON.parse(read("tt-recent") || "[]"); } catch (e) { saved = []; }
+        try { saved = JSON.parse(read(key) || "[]"); } catch (e) { saved = []; }
         saved = saved.filter(function (x) { return x && x.url !== here && x.url; });
         var show = saved.slice(0, 4);
-        saved.unshift(entry);
-        store("tt-recent", JSON.stringify(saved.slice(0, 8)));
+        // Сторінки поза меню («Немає доступу», помилка) не запам'ятовуються
+        if (inMenu) {
+            saved.unshift(entry);
+        }
+        store(key, JSON.stringify(saved.slice(0, 8)));
         if (show.length === 0) {
             return;
         }
@@ -369,10 +468,13 @@
         });
 
         // Сітка розкладу: клітинка «зараз» — сьогоднішній стовпець, поточна пара
-        document.querySelectorAll("td.is-now").forEach(function (td) { td.classList.remove("is-now"); });
+        document.querySelectorAll("td.is-now, .agenda-row.is-now").forEach(function (n) { n.classList.remove("is-now"); });
         if (state.kind === "pair") {
             document.querySelectorAll("tr[data-pair='" + state.pair + "'] > td.today").forEach(function (td) {
                 td.classList.add("is-now");
+            });
+            document.querySelectorAll(".agenda-day.today .agenda-row[data-pair='" + state.pair + "']").forEach(function (row) {
+                row.classList.add("is-now");
             });
         }
     }

@@ -21,6 +21,8 @@
     --r-lg: 16px;
 
     --side-w: 264px;
+    --content-max: 1640px;
+    --pad-x: 36px;
     --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 
     /* світла тема: прохолодний «папір» і темне чорнило */
@@ -132,10 +134,12 @@ code { padding: 1px 5px; border-radius: 5px; background: var(--sunken); color: v
 [data-theme="light"] .when-dark, [data-theme="dark"] .when-light { display: none; }
 
 /* ------------------------------------------------------------------ каркас: бічне меню */
-.shell { display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr); min-height: 100vh; transition: grid-template-columns 0.22s var(--ease); }
+/* Меню закріплене (top: 0; bottom: 0) — завжди на всю висоту вікна, незалежно від того, як браузер рахує 100vh */
+.shell { min-height: 100vh; min-height: 100dvh; }
 .sidebar {
-    position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 16px;
-    padding: 16px 14px; background: var(--side-bg); color: var(--side-text); overflow: hidden;
+    position: fixed; top: 0; bottom: 0; left: 0; z-index: 40; width: var(--side-w); display: flex; flex-direction: column; gap: 16px;
+    padding: max(16px, env(safe-area-inset-top)) 14px max(16px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+    background: var(--side-bg); color: var(--side-text); overflow: hidden; transition: width 0.22s var(--ease);
 }
 .sidebar-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 2px 6px 4px; }
 .brand { display: flex; align-items: center; gap: 11px; color: var(--side-strong); min-width: 0; }
@@ -300,9 +304,10 @@ code { padding: 1px 5px; border-radius: 5px; background: var(--sunken); color: v
 }
 
 /* ------------------------------------------------------------------ робоча область */
-.workspace { min-width: 0; display: flex; flex-direction: column; }
+.workspace { min-width: 0; display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; margin-left: var(--side-w); transition: margin-left 0.22s var(--ease); }
 .topbar {
-    position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 12px; padding: 11px 36px;
+    position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 12px;
+    padding: max(11px, env(safe-area-inset-top)) max(var(--pad-x), calc((100% - var(--content-max)) / 2 + var(--pad-x))) 11px;
     background: color-mix(in srgb, var(--bg) 84%, transparent); backdrop-filter: saturate(1.5) blur(12px);
     border-bottom: 1px solid var(--line);
 }
@@ -315,7 +320,7 @@ code { padding: 1px 5px; border-radius: 5px; background: var(--sunken); color: v
 .search-trigger:hover { border-color: var(--line-strong); color: var(--text-2); }
 .search-trigger kbd { margin-left: auto; }
 .topbar-actions { margin-left: auto; display: flex; align-items: center; gap: 6px; }
-main#content { width: 100%; max-width: 1480px; padding: 30px 36px 88px; }
+main#content { width: 100%; max-width: var(--content-max); margin-inline: auto; padding: 30px var(--pad-x) 88px; }
 main#content:focus { outline: none; }
 
 kbd {
@@ -415,7 +420,8 @@ input:disabled, select:disabled { opacity: 0.55; cursor: not-allowed; }
 .validation-summary-errors ul { margin: 0; padding-left: 18px; }
 
 .toasts {
-    position: fixed; right: 22px; bottom: 22px; z-index: 70; display: flex; flex-direction: column; gap: 10px;
+    position: fixed; right: max(22px, env(safe-area-inset-right)); bottom: max(22px, env(safe-area-inset-bottom)); z-index: 70;
+    display: flex; flex-direction: column; gap: 10px;
     width: min(440px, calc(100vw - 32px)); pointer-events: none;
 }
 .toasts .alert {
@@ -523,7 +529,7 @@ tfoot td { font-weight: 600; border-top: 1px solid var(--line-strong); border-bo
 
 /* ------------------------------------------------------------------ сітка розкладу */
 .table-wrap:has(> .grid) { background: var(--surface); }
-.grid { table-layout: fixed; min-width: 920px; border-collapse: separate; border-spacing: 0; }
+.grid { table-layout: fixed; min-width: 840px; border-collapse: separate; border-spacing: 0; }
 .grid th {
     text-align: center; padding: 11px 6px; font: 600 var(--fs-sm)/1.25 var(--font-display); color: var(--text-2);
     border-bottom: 1px solid var(--line); border-right: 1px solid var(--line);
@@ -765,7 +771,7 @@ main#content.public-main { min-height: 100vh; max-width: none; padding: 0; }
 .dash-clock-caption { font-size: 0.8rem; color: var(--side-muted); }
 
 .board {
-    display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); margin: 0 0 22px; overflow: hidden;
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0 0 22px; overflow: hidden;
     border-radius: var(--r-lg); background: var(--side-bg); border: 1px solid var(--line);
     --flap-bg: #222a5f; --flap-fg: #f3f5ff; --flap-hinge: rgba(4, 6, 20, 0.7);
 }
@@ -999,44 +1005,186 @@ html.theme-anim::view-transition-new(root) { z-index: 2; }
 
 /* ------------------------------------------------------------------ адаптивність */
 .sidebar-backdrop { display: none; }
+/* ------------------------------------------------------------------ адаптивність: від телефона до надшироких екранів */
+/* Великі й надширокі монітори: трохи більший шрифт, вміст по центру (--content-max) */
+@media (min-width: 1800px) { html { font-size: 16px; } }
+@media (min-width: 2000px) { .board { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
+@media (min-width: 2400px) { html { font-size: 17px; } :root { --content-max: 1880px; } }
+@media (min-width: 1600px) { .auth-stage { transform: scale(1.15); transform-origin: 50% 40%; } }
+
+/* Ноутбуки й невеликі монітори: огляд в одну колонку, компактніша сітка розкладу */
 @media (max-width: 1280px) {
+    :root { --pad-x: 28px; }
     .dash-pairs, .dash-events, .dash-semester, .dash-load { grid-column: span 12; }
 }
+@media (max-width: 1100px) {
+    .grid { min-width: 660px; }
+    .grid th.pair, .grid td.pair { width: 74px; }
+    .grid td.pair { padding: 8px 9px; }
+    .grid td.pair strong { font-size: 1.3rem; }
+    .lesson { font-size: 0.76rem; padding: 5px 6px 5px 9px; }
+}
+
+/* Планшети й телефони: меню — висувна панель */
 @media (max-width: 1000px) {
-    .shell { grid-template-columns: minmax(0, 1fr); }
-    .sidebar {
-        position: fixed; inset: 0 auto 0 0; z-index: 60; width: min(300px, 86vw); height: 100%;
-        transform: translateX(-100%); transition: transform 0.24s var(--ease);
-    }
+    :root { --pad-x: 20px; }
+    .workspace { margin-left: 0; }
+    .sidebar { z-index: 60; width: min(300px, 86vw); transform: translateX(-100%); transition: transform 0.24s var(--ease); }
     [data-drawer="open"] .sidebar { transform: none; box-shadow: var(--shadow-pop); }
     .sidebar-backdrop {
         display: block; position: fixed; inset: 0; z-index: 55; background: var(--overlay);
         opacity: 0; pointer-events: none; transition: opacity 0.2s;
     }
     [data-drawer="open"] .sidebar-backdrop { opacity: 1; pointer-events: auto; }
+    [data-drawer="open"] body { overflow: hidden; }
     .sidebar-collapse { display: none; }
     .menu-btn { display: inline-grid; }
-    .topbar { padding: 10px 16px; }
-    main#content { padding: 22px 16px 72px; }
-    .auth { grid-template-columns: minmax(0, 1fr); }
-    .auth-aside { padding: 30px 24px 34px; gap: 28px; }
+    main#content { padding-top: 22px; padding-bottom: 72px; }
+    .auth { grid-template-columns: minmax(0, 1fr); min-height: 100dvh; }
+    .auth-aside { padding: 28px 24px 30px; gap: 22px; border-right: 0; }
+    .auth-headline h1 { max-width: 18ch; font-size: clamp(1.8rem, 6vw, 2.6rem); }
     .auth-stage { display: none; }
 }
+
+/* Телефони */
 @media (max-width: 760px) {
+    :root { --pad-x: 16px; }
     h1 { font-size: var(--fs-lg); }
-    .form-grid, .compare { grid-template-columns: 1fr; }
-    .bars { grid-template-columns: 1fr; }
+    h2 { margin-top: 28px; }
+    input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), select, textarea { font-size: 16px; }
+    .topbar { gap: 8px; }
     .search-trigger-text, .search-trigger kbd { display: none; }
-    .dash-hero { padding: 24px 20px; }
+    .search-trigger { width: auto; }
+    .page-head { margin-bottom: 18px; }
+    .toolbar { padding: 12px; gap: 12px; }
+    .toolbar > div { flex: 1 1 calc(50% - 6px); }
+    .toolbar select, .toolbar input:not([type="checkbox"]):not([type="hidden"]) { width: 100%; }
+    .form { padding: 18px 16px; }
+    .form-grid, .compare { grid-template-columns: 1fr; }
+    .form-actions .btn { flex: 1; }
+    .bars { grid-template-columns: 1fr; gap: 4px; }
+    .item { padding: 14px; }
+    .item-head { flex-direction: column; align-items: flex-start; }
+    .assign-form > * { flex: 1 1 100%; }
+    .assign-form select, .assign-form input[type="number"] { width: 100%; max-width: none; }
+    .reason-form, .replace-form { flex-wrap: wrap; }
+    .reason-form input, .replace-form select { flex: 1 1 100%; width: 100%; max-width: none; }
+    .pager { flex-wrap: wrap; }
+    .change-details { min-width: 0; }
+
+    .dash-hero { padding: 22px 18px; gap: 16px; }
+    .dash-hero h1 { font-size: 1.75rem; }
     .dash-clock { align-items: flex-start; }
+    .flap-xl { font-size: 2.6rem; }
+    .board { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .board-cell { padding: 14px 14px 12px; }
+    .board-value { font-size: 1.45rem; }
+    .dash-grid { gap: 14px; }
+    .dash-card { padding: 16px; }
+    .chart3d-stage { min-height: 200px; gap: 4px; }
+    .bar3d { --w: 24px; --d: 24px; }
     .semester-body { grid-template-columns: 1fr; grid-template-areas: "ring" "facts"; justify-items: center; }
     .semester-facts { width: 100%; }
-    .load-list li { grid-template-columns: 1fr 52px; }
+    .load-list li { grid-template-columns: 1fr 52px; gap: 6px 12px; }
     .load-list .meter { grid-column: 1 / -1; grid-row: 2; }
-    .search-trigger { width: auto; }
+
+    .auth-main { padding: 30px 16px 44px; }
     .demo-grid { grid-template-columns: 1fr; }
-    .week-tools { margin-left: 0; }
-    .toasts { right: 16px; bottom: 16px; }
+    .toasts {
+        left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right));
+        bottom: max(12px, env(safe-area-inset-bottom)); width: auto;
+    }
+    .palette { width: calc(100vw - 16px); max-height: 86dvh; margin-top: 4vh; }
+    .palette-foot { display: none; }
+
+    /* навігація тижнями й днями: дата зверху, кнопки під нею, інструменти — окремим рядком */
+    .week-nav { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; }
+    .week-label { grid-column: 1 / -1; grid-row: 1; min-width: 0; padding: 0; }
+    .week-nav [data-nav-prev] { grid-column: 1; grid-row: 2; }
+    .week-nav [data-nav-next] { grid-column: 3; grid-row: 2; }
+    .week-nav > a:not(.btn) { grid-column: 2; grid-row: 2; justify-self: center; font-size: 0.9rem; }
+    .week-nav .week-tools { grid-column: 1 / -1; grid-row: 3; margin-left: 0; }
+    .week-tools .btn { flex: 1; }
+}
+@media (max-width: 420px) {
+    .toolbar > div { flex-basis: 100%; }
+    .board-value { font-size: 1.3rem; }
+    .flap-xl { font-size: 2.2rem; }
+}
+
+/* Таблиці на телефоні — картки «назва: значення» (підписи бере ui.js із заголовків стовпців) */
+@media (max-width: 720px) {
+    .table-wrap:has(> .table-cards) { overflow: visible; background: transparent; border: 0; border-radius: 0; }
+    .table-cards, .table-cards > tbody, .table-cards > tfoot, .table-cards tr, .table-cards td { display: block; width: 100%; }
+    .table-cards > thead { display: none; }
+    .table-cards tr {
+        margin-bottom: 10px; padding: 4px 14px; background: var(--surface);
+        border: 1px solid var(--line); border-radius: var(--r-md);
+    }
+    .table-cards tbody tr:hover td { background: transparent; }
+    /* підпис — зліва абсолютно, вміст клітинки (текст + span) лишається одним потоком */
+    .table-cards td {
+        position: relative; min-height: 2.3em; padding: 8px 0 8px calc(min(36%, 130px) + 12px);
+        border-bottom: 1px dashed var(--line); text-align: left !important; white-space: normal !important; overflow-wrap: anywhere;
+    }
+    .table-cards td:last-child { border-bottom: 0; }
+    .table-cards td::before {
+        content: attr(data-label); position: absolute; left: 0; top: 10px; width: min(36%, 130px);
+        color: var(--muted); font-size: 0.76rem; font-weight: 600; line-height: 1.3;
+    }
+    .table-cards td:not([data-label]), .table-cards td[data-label=""] { padding-left: 0; }
+    .table-cards td:not([data-label])::before, .table-cards td[data-label=""]::before { content: none; }
+    .table-cards td:empty { display: none; }
+    .table-cards td.actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-start; padding-top: 10px; }
+    .table-cards td.actions::before { content: none; }
+    .table-cards .actions > * + * { margin-left: 0; }
+    .table-cards tfoot tr { background: var(--surface-2); }
+}
+
+/* Сітка розкладу на телефоні — список днів (будує ui.js із тієї самої таблиці) */
+.agenda { display: none; }
+@media (max-width: 720px) {
+    .table-wrap:has(> .grid) { display: none; }
+    .agenda { display: flex; flex-direction: column; gap: 12px; }
+}
+.agenda-day { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }
+.agenda-day.today { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.agenda-head {
+    display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin: 0; padding: 10px 14px;
+    background: var(--surface-2); border-bottom: 1px solid var(--line); font: 600 1rem var(--font-display);
+}
+.agenda-day.today .agenda-head { background: var(--today); color: var(--accent); }
+.agenda-head .muted { font-weight: 400; font-size: 0.82rem; }
+.agenda-row { position: relative; display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.agenda-row:last-child { border-bottom: 0; }
+.agenda-pair { display: flex; flex-direction: column; font: 400 0.72rem/1.3 var(--font-display); color: var(--muted); font-variant-numeric: tabular-nums; }
+.agenda-pair strong { margin-bottom: 3px; font: 600 1.35rem/1 var(--font-display); color: var(--text); }
+.agenda-lessons { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.agenda-lessons .lesson { margin: 0; font-size: 0.84rem; }
+.agenda-lessons .lesson form { display: block; }
+.agenda-empty { margin: 0; padding: 12px 14px; color: var(--muted); font-size: 0.88rem; }
+.agenda-row.is-now { background: color-mix(in srgb, var(--accent-soft) 60%, transparent); box-shadow: inset 3px 0 0 var(--accent); }
+.agenda-row.is-now::after {
+    content: "зараз"; position: absolute; top: 8px; right: 10px; padding: 0 7px; border-radius: 6px;
+    background: var(--accent); color: var(--accent-ink); font: 600 0.66rem/1.6 var(--font-text);
+}
+
+/* Сенсорні екрани: без наведення — дії в занятті видно завжди; більші зони натискання */
+@media (hover: none) {
+    .lesson form { display: block; }
+    .nav-link:hover .icon { transform: none; }
+}
+@media (pointer: coarse) {
+    .btn-sm { padding: 8px 12px; }
+    .nav-link { padding-block: 11px; }
+    .nav-sub a { padding-block: 9px; }
+    .nav-toggle { width: 38px; height: 38px; }
+    .icon-btn { width: 42px; height: 42px; }
+    input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), select, textarea { font-size: 16px; }
+}
+/* Телефон горизонтально: менше висоти — «дзвінок» у меню ховається, щоб лишилось місце розділам */
+@media (max-width: 1000px) and (max-height: 520px) {
+    .sidebar .bell { display: none; }
 }
 
 /* ------------------------------------------------------------------ друк (розклад тижня, таблиці) */
@@ -1046,7 +1194,10 @@ html.theme-anim::view-transition-new(root) { z-index: 2; }
     .sidebar, .sidebar-backdrop, .topbar, .toasts, .palette, .public-theme, .toolbar, .week-nav .btn, .week-tools,
     .lesson form, .actions, details.replace, details.inline-form, .skip-link { display: none !important; }
     .shell { display: block; }
+    .workspace { margin-left: 0 !important; }
     main#content { max-width: none; padding: 0; }
+    .agenda { display: none !important; }
+    .table-wrap:has(> .grid) { display: block !important; }
     .table-wrap { overflow: visible; border-color: #bbb; }
     .grid { min-width: 0; }
     .grid td { height: auto; }

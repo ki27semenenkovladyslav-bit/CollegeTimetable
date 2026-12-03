@@ -24,7 +24,7 @@
 <html lang="uk" data-theme="light">
 <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
     <title>@ViewData["Title"] · Розклад коледжу</title>
     @* Тема й стан меню — до першого малювання, щоб сторінка не «блимала» світлою темою *@
@@ -36,7 +36,9 @@
                 var dark = choice === "dark" || (choice === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
                 root.setAttribute("data-theme", dark ? "dark" : "light");
                 root.setAttribute("data-theme-choice", choice);
-                if (localStorage.getItem("tt-sidebar") === "collapsed") { root.setAttribute("data-sidebar", "collapsed"); }
+                // Меню: явний вибір користувача; без нього на екранах 1001–1279 px — згорнуте до іконок
+                var side = localStorage.getItem("tt-sidebar");
+                if (side === "collapsed" || (side === null && innerWidth > 1000 && innerWidth < 1280)) { root.setAttribute("data-sidebar", "collapsed"); }
             } catch (e) { }
         })();
     </script>
@@ -48,7 +50,7 @@
 {
     <a class="skip-link" href="#content">Перейти до змісту</a>
     <div class="shell">
-        <aside class="sidebar" id="sidebar" aria-label="Головне меню">
+        <aside class="sidebar" id="sidebar" aria-label="Головне меню" data-account="@User.AccountId()">
             <div class="sidebar-head">
                 <a class="brand" asp-controller="Home" asp-action="Index" title="Розклад коледжу">
                     <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
