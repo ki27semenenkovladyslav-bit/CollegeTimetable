@@ -88,6 +88,41 @@ CREATE TRIGGER trg_app_user_last_admin_del
     REFERENCING OLD TABLE AS old_rows
     FOR EACH STATEMENT EXECUTE FUNCTION fn_trg_app_user_last_admin();
 
+-- Аудит облікових записів (сторінка «Історія змін»): створення, роль, прив'язка, ім'я, блокування,
+-- скидання пароля. Хеш пароля в журнал НЕ потрапляє — лише позначка «змінено»; оновлення самого
+-- last_login_at (кожен вхід) не аудіюється. SECURITY DEFINER: у change_log пишуть лише тригери.
+CREATE FUNCTION fn_trg_app_user_audit() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = timetable, ext, pg_temp AS $$
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        INSERT INTO change_log (table_name, operation, row_id, new_data)
+        SELECT TG_TABLE_NAME, TG_OP, n.id, to_jsonb(n) - 'password_hash' - 'last_login_at' - 'created_at'
+        FROM new_rows n;
+    ELSIF TG_OP = 'UPDATE' THEN
+        INSERT INTO change_log (table_name, operation, row_id, old_data, new_data)
+        SELECT TG_TABLE_NAME, TG_OP, n.id,
+               (to_jsonb(o) - 'password_hash' - 'last_login_at' - 'created_at')
+                   || CASE WHEN n.password_hash <> o.password_hash THEN '{"password": "•••"}'::jsonb ELSE '{}' END,
+               (to_jsonb(n) - 'password_hash' - 'last_login_at' - 'created_at')
+                   || CASE WHEN n.password_hash <> o.password_hash THEN '{"password": "змінено"}'::jsonb ELSE '{}' END
+        FROM new_rows n
+        JOIN old_rows o ON o.id = n.id
+        WHERE to_jsonb(n) - 'last_login_at' IS DISTINCT FROM to_jsonb(o) - 'last_login_at';
+    ELSE
+        INSERT INTO change_log (table_name, operation, row_id, old_data)
+        SELECT TG_TABLE_NAME, TG_OP, o.id, to_jsonb(o) - 'password_hash' - 'last_login_at' - 'created_at'
+        FROM old_rows o;
+    END IF;
+    RETURN NULL;
+END;
+$$;
+CREATE TRIGGER trg_app_user_audit_ins AFTER INSERT ON app_user
+    REFERENCING NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION fn_trg_app_user_audit();
+CREATE TRIGGER trg_app_user_audit_upd AFTER UPDATE ON app_user
+    REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION fn_trg_app_user_audit();
+CREATE TRIGGER trg_app_user_audit_del AFTER DELETE ON app_user
+    REFERENCING OLD TABLE AS old_rows FOR EACH STATEMENT EXECUTE FUNCTION fn_trg_app_user_audit();
+
 -- Автентифікація: повертає користувача лише при правильному паролі; хеш назовні не віддається
 CREATE FUNCTION fn_app_login(p_login text, p_password text)
 RETURNS TABLE (id integer, login text, display_name text, role text, teacher_id integer, group_id integer)
@@ -476,6 +511,7 @@ SELECT c.id,
            WHEN 'lesson_occurrence'   THEN 'Журнал занять'
            WHEN 'schedule_slot'       THEN 'Розклад'
            WHEN 'workload_assignment' THEN 'Навантаження'
+           WHEN 'app_user'            THEN 'Користувачі'
            ELSE c.table_name END                                         AS table_title,
        c.operation,
        CASE c.operation WHEN 'INSERT' THEN 'додано' WHEN 'UPDATE' THEN 'змінено' ELSE 'видалено' END AS operation_name,
@@ -493,6 +529,8 @@ SELECT c.id,
            WHEN 'workload_assignment' THEN
                coalesce(w.teacher || ' · ' || w.discipline || ' · ' || w.lesson_type,
                         'закріплення #' || c.row_id || ' (викладач #' || (d.data ->> 'teacher_id') || ')')
+           WHEN 'app_user' THEN
+               (d.data ->> 'login') || ' · ' || (d.data ->> 'display_name')
        END                                                               AS subject,
        CASE WHEN c.operation = 'UPDATE' THEN fn_jsonb_diff(c.old_data, c.new_data)
             WHEN c.table_name = 'lesson_occurrence'   THEN 'статус: ' || (d.data ->> 'status')
@@ -500,6 +538,10 @@ SELECT c.id,
                                                            || ', тижні ' || (d.data ->> 'weeks')
             WHEN c.table_name = 'workload_assignment' THEN 'годин: ' || (d.data ->> 'hours')
                                                            || coalesce(', підгрупа ' || (d.data ->> 'subgroup_no'), '')
+            WHEN c.table_name = 'app_user'            THEN 'роль: ' || (d.data ->> 'role')
+                                                           || coalesce(', викладач #' || (d.data ->> 'teacher_id'), '')
+                                                           || coalesce(', група #' || (d.data ->> 'group_id'), '')
+                                                           || CASE WHEN (d.data ->> 'is_active')::boolean THEN '' ELSE ', заблоковано' END
        END                                                               AS details
 FROM change_log c
 CROSS JOIN LATERAL (SELECT coalesce(c.new_data, c.old_data) AS data) d

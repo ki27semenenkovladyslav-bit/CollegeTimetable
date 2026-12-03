@@ -149,7 +149,8 @@ public sealed class HistoryPageModel
     public long? NextBefore { get; init; }
 
     public static readonly IReadOnlyList<(string Value, string Title)> Tables =
-        [("lesson_occurrence", "Журнал занять"), ("schedule_slot", "Розклад"), ("workload_assignment", "Навантаження")];
+        [("lesson_occurrence", "Журнал занять"), ("schedule_slot", "Розклад"), ("workload_assignment", "Навантаження"),
+         ("app_user", "Користувачі")];
 
     public static readonly IReadOnlyList<(string Value, string Title)> Operations =
         [("INSERT", "додано"), ("UPDATE", "змінено"), ("DELETE", "видалено")];

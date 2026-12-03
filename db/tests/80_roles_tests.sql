@@ -373,3 +373,28 @@ CALL test.expect_error('Ролі', 'Не можна понизити роль о
 CALL test.expect_error('Ролі', 'Не можна видалити всіх адміністраторів',
     $q$DELETE FROM app_user WHERE role = 'admin'$q$,
     'TT061', 'rule_last_admin');
+
+-- Аудит облікових записів (change_log → «Історія змін»): без хешів паролів і без записів про входи
+SELECT test.check('Аудит', 'Аудит: зміна ролі й прив''язки обліковим записом адміністратора',
+    EXISTS (SELECT 1 FROM v_change_log
+            WHERE table_name = 'app_user' AND operation = 'UPDATE' AND subject LIKE 'test.orphan · %'
+              AND details LIKE '%role: viewer → student%'));
+
+SELECT test.check('Аудит', 'Аудит: втрата прив''язки (ON DELETE SET NULL) — роль і блокування видно в історії',
+    EXISTS (SELECT 1 FROM v_change_log
+            WHERE table_name = 'app_user' AND subject LIKE 'test.orphan · %'
+              AND details LIKE '%is_active: true → false%' AND details LIKE '%role: teacher → viewer%'));
+
+SELECT test.check('Аудит', 'Аудит: скидання пароля — «змінено», без хеша',
+    EXISTS (SELECT 1 FROM v_change_log
+            WHERE table_name = 'app_user' AND subject LIKE 'test.student · %' AND details LIKE '%password: ••• → змінено%'));
+
+SELECT test.check('Аудит', 'Аудит: bcrypt-хеші паролів у журнал змін не потрапляють',
+    NOT EXISTS (SELECT 1 FROM change_log
+                WHERE table_name = 'app_user'
+                  AND (coalesce(old_data::text, '') || coalesce(new_data::text, '')) ~ '\$2[abxy]\$'));
+
+SELECT count(*) AS audit_before FROM change_log WHERE table_name = 'app_user' \gset
+SELECT count(*) FROM fn_app_login('test.root', 'Secret-123');
+SELECT test.check('Аудит', 'Аудит: вхід (оновлення last_login_at) не створює записів',
+    (SELECT count(*) FROM change_log WHERE table_name = 'app_user') = :audit_before);
