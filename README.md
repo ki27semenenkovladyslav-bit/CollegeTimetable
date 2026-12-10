@@ -137,13 +137,3 @@ dotnet run --project src/Timetable.Web --launch-profile http     # http://localh
 | `large` | 2014/15–2026/27 | 896 | 521 | 94 003 | 1 439 984 |
 
 Усі дані проходять крізь ті самі обмеження й тригери, що й дані з інтерфейсу (генератор нічого не вимикає).
-
-## MCP-сервери (Claude Code)
-
-`.mcp.json` підключає `postgres` (Postgres MCP Pro, режим `restricted`, роль `tt_readonly`),
-`context7` (документація бібліотек) і `playwright` (браузер для перевірки UI).
-Для `postgres` потрібна змінна середовища з паролем read-only ролі (значення — з `.env`):
-
-```powershell
-[Environment]::SetEnvironmentVariable('TT_READONLY_PASSWORD', '<пароль з .env>', 'User')
-```
