@@ -3,6 +3,10 @@
 *.local.json
 .claude/settings.local.json
 
+# --- Локальні налаштування асистента (лише на цьому комп'ютері) ---
+.claude/
+CLAUDE.md
+
 # --- .NET ---
 bin/
 obj/
